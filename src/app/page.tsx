@@ -3,16 +3,17 @@ import { ListaDeEspera } from "./lista-de-espera";
 
 type Caso = {
   nombre: string;
-  dominio: string;
+  dominio?: string;
   queEs: string;
-  logo?: { src: string; ancho: number; alto: number };
+  logo: { src: string; ancho: number; alto: number };
 };
 
 const CASOS: Caso[] = [
   {
     nombre: "Agrovida",
     dominio: "agrovidacol.com",
-    queEs: "Comercio del agro: productos, inventario, pedidos y ventas en una sola operación.",
+    queEs: "Del campo a tu mesa: productos del agro con inventario, pedidos y ventas en una sola operación.",
+    logo: { src: "/logos/agrovida.webp", ancho: 640, alto: 169 },
   },
   {
     nombre: "INNOVA",
@@ -21,9 +22,16 @@ const CASOS: Caso[] = [
     logo: { src: "/logos/innovaloft.webp", ancho: 320, alto: 320 },
   },
   {
-    nombre: "Agrovida Token",
+    nombre: "IAgro",
+    dominio: "iagro.bio",
+    queEs: "Inteligencia que conecta el campo.",
+    logo: { src: "/logos/iagro.webp", ancho: 640, alto: 253 },
+  },
+  {
+    nombre: "TokenAgrovida",
     dominio: "agrovidatoken.com",
     queEs: "Tokenización aplicada al agro.",
+    logo: { src: "/logos/tokenagrovida.webp", ancho: 640, alto: 160 },
   },
   {
     nombre: "Soy Fungi",
@@ -32,9 +40,14 @@ const CASOS: Caso[] = [
     logo: { src: "/logos/soyfungi.webp", ancho: 480, alto: 315 },
   },
   {
-    nombre: "iAgro",
-    dominio: "iagro.bio",
-    queEs: "Inteligencia artificial aplicada al agro.",
+    nombre: "InnovaPay",
+    queEs: "Los pagos en línea de la plataforma INNOVA.",
+    logo: { src: "/logos/innovapay.webp", ancho: 640, alto: 303 },
+  },
+  {
+    nombre: "FungiPay",
+    queEs: "Los pagos del ecosistema Soy Fungi.",
+    logo: { src: "/logos/fungipay.webp", ancho: 640, alto: 508 },
   },
 ];
 
@@ -61,20 +74,15 @@ const PILARES = [
 
 function Logo({ caso, grande = false }: { caso: Caso; grande?: boolean }) {
   return (
-    <div className={`flex items-center justify-center rounded-2xl bg-white ${grande ? "h-36 p-5" : "h-24 p-4"}`}>
-      {caso.logo ? (
-        <Image
-          src={caso.logo.src}
-          alt={`Logo de ${caso.nombre}`}
-          width={caso.logo.ancho}
-          height={caso.logo.alto}
-          className="max-h-full w-auto object-contain"
-        />
-      ) : (
-        <span className={`text-center font-extrabold tracking-tight text-noche-900 ${grande ? "text-2xl" : "text-lg"}`}>
-          {caso.nombre}
-        </span>
-      )}
+    <div className={`flex items-center justify-center rounded-2xl bg-white ${grande ? "h-36 p-5" : "h-20 p-3"}`}>
+      <Image
+        src={caso.logo.src}
+        alt={`Logo de ${caso.nombre}`}
+        width={caso.logo.ancho}
+        height={caso.logo.alto}
+        sizes={grande ? "280px" : "160px"}
+        className="max-h-full w-auto object-contain"
+      />
     </div>
   );
 }
@@ -126,9 +134,9 @@ export default function Home() {
             <p className="text-center text-xs font-bold uppercase tracking-[.22em] text-white/60">
               Lo que enseñamos ya funciona en
             </p>
-            <ul className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+            <ul className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
               {CASOS.map((c) => (
-                <li key={c.dominio}>
+                <li key={c.nombre}>
                   <Logo caso={c} />
                 </li>
               ))}
@@ -161,22 +169,24 @@ export default function Home() {
               No enseñamos desde la teoría. Enseñamos desde lo que construimos.
             </h2>
             <p className="mt-4 max-w-2xl text-lg text-white/75">
-              Cinco plataformas en operación donde la inteligencia artificial ya hace parte del trabajo diario.
+              Siete proyectos en operación donde la inteligencia artificial ya hace parte del trabajo diario.
             </p>
-            <ul className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {CASOS.map((c) => (
-                <li key={c.dominio} className="flex flex-col rounded-3xl border border-white/10 bg-noche-800 p-5">
+                <li key={c.nombre} className="flex flex-col rounded-3xl border border-white/10 bg-noche-800 p-5">
                   <Logo caso={c} grande />
                   <h3 className="mt-5 text-xl font-extrabold">{c.nombre}</h3>
                   <p className="mt-2 flex-1 text-white/75">{c.queEs}</p>
-                  <a
-                    href={`https://${c.dominio}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-5 inline-flex items-center gap-2 font-bold text-cian hover:underline"
-                  >
-                    {c.dominio} <span aria-hidden="true">↗</span>
-                  </a>
+                  {c.dominio && (
+                    <a
+                      href={`https://${c.dominio}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-5 inline-flex items-center gap-2 font-bold text-cian hover:underline"
+                    >
+                      {c.dominio} <span aria-hidden="true">↗</span>
+                    </a>
+                  )}
                 </li>
               ))}
               <li className="fondo-marca flex flex-col justify-between rounded-3xl p-7">

@@ -38,7 +38,7 @@ nodus-academy/
 - Soy Fungi (soyfungi.com)
 - iAgro (iagro.bio)
 
-Los logos van en `public/logos/`. Faltan los de Agrovida, Agrovida Token e iAgro: al agregarlos, se declaran en `CASOS` de `src/app/page.tsx`.
+Los logos van en `public/logos/` y se declaran en `CASOS` de `src/app/page.tsx`.
 
 ## 🏃 Quick Start
 
