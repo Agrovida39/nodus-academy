@@ -46,6 +46,7 @@ const CASOS: Caso[] = [
   },
   {
     nombre: "FungiPay",
+    dominio: "fungipay.co",
     queEs: "Los pagos del ecosistema Soy Fungi.",
     logo: { src: "/logos/fungipay.webp", ancho: 640, alto: 508 },
   },
