@@ -2,18 +2,29 @@
 @tailwind components;
 @tailwind utilities;
 
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
-
 html {
   scroll-behavior: smooth;
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  background: linear-gradient(to bottom, #0f0f23, #050510);
-  min-height: 100vh;
+  background: #0c0526;
+  color: #f1eefc;
+}
+
+.texto-marca {
+  background: linear-gradient(90deg, #19e3ff 0%, #2d3bff 50%, #8b2be2 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.fondo-marca {
+  background: linear-gradient(90deg, #19e3ff 0%, #2d3bff 55%, #8b2be2 100%);
+}
+
+.rejilla {
+  background-image:
+    linear-gradient(rgba(25, 227, 255, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 79, 216, 0.07) 1px, transparent 1px);
+  background-size: 56px 56px;
 }

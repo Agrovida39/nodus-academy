@@ -32,11 +32,13 @@ nodus-academy/
 
 ## 🎯 Casos de Éxito Incluidos
 
-- **Agrovida** (agrovidacol.com) - 45% mejora de eficiencia
-- **Innovaloft** (innovaloft.com) - 60% reducción en tiempo de análisis
-- **Agrovida Token** (agrovidatoken.com) - 91% precisión predictiva
-- **Soy Fungi** (soyfungi.com) - 78% automatización
-- **iAgro** (iagro.bio) - 41% aumento de productividad
+- Agrovida (agrovidacol.com)
+- INNOVA (innovaloft.com)
+- Agrovida Token (agrovidatoken.com)
+- Soy Fungi (soyfungi.com)
+- iAgro (iagro.bio)
+
+Los logos van en `public/logos/`. Faltan los de Agrovida, Agrovida Token e iAgro: al agregarlos, se declaran en `CASOS` de `src/app/page.tsx`.
 
 ## 🏃 Quick Start
 

@@ -1,205 +1,225 @@
-"use client";
+import Image from "next/image";
+import { ListaDeEspera } from "./lista-de-espera";
 
-import { useState } from "react";
+type Caso = {
+  nombre: string;
+  dominio: string;
+  queEs: string;
+  logo?: { src: string; ancho: number; alto: number };
+};
 
-const SUCCESS_CASES = [
+const CASOS: Caso[] = [
   {
-    name: "Agrovida",
-    logo: "🌾",
-    website: "agrovidacol.com",
-    domain: "agrovidacol.com",
-    description: "Plataforma de distribución agrícola que integró IA en su cadena de suministro",
-    stats: [
-      { label: "Mejora de eficiencia", value: "45%" },
-      { label: "Reducción de costos", value: "32%" },
-    ],
+    nombre: "Agrovida",
+    dominio: "agrovidacol.com",
+    queEs: "Comercio del agro: productos, inventario, pedidos y ventas en una sola operación.",
   },
   {
-    name: "Innovaloft",
-    logo: "🏢",
-    website: "innovaloft.com",
-    domain: "innovaloft.com",
-    description: "Plataforma de inversión inmobiliaria que implementó IA en análisis de proyectos",
-    stats: [
-      { label: "Tiempo de análisis", value: "-60%" },
-      { label: "ROI mejorado", value: "+28%" },
-    ],
+    nombre: "INNOVA",
+    dominio: "innovaloft.com",
+    queEs: "Plataforma para gestionar y vender proyectos inmobiliarios de manera inteligente.",
+    logo: { src: "/logos/innovaloft.webp", ancho: 320, alto: 320 },
   },
   {
-    name: "Agrovida Token",
-    logo: "🪙",
-    website: "agrovidatoken.com",
-    domain: "agrovidatoken.com",
-    description: "Tokenización agrícola con IA para predicción de cosechas",
-    stats: [
-      { label: "Precisión predictiva", value: "91%" },
-      { label: "Riesgo reducido", value: "38%" },
-    ],
+    nombre: "Agrovida Token",
+    dominio: "agrovidatoken.com",
+    queEs: "Tokenización aplicada al agro.",
   },
   {
-    name: "Soy Fungi",
-    logo: "🍄",
-    website: "soyfungi.com",
-    domain: "soyfungi.com",
-    description: "Plataforma de cultivo de hongos que automatizó procesos con IA",
-    stats: [
-      { label: "Automatización", value: "78%" },
-      { label: "Rendimiento", value: "+52%" },
-    ],
+    nombre: "Soy Fungi",
+    dominio: "soyfungi.com",
+    queEs: "Mercado de productores verificados de hongos.",
+    logo: { src: "/logos/soyfungi.webp", ancho: 480, alto: 315 },
   },
   {
-    name: "iAgro",
-    logo: "🌱",
-    website: "iagro.bio",
-    domain: "iagro.bio",
-    description: "Plataforma de análisis agrícola con IA para optimizar cultivos",
-    stats: [
-      { label: "Productividad", value: "+41%" },
-      { label: "Consumo de agua", value: "-35%" },
-    ],
+    nombre: "iAgro",
+    dominio: "iagro.bio",
+    queEs: "Inteligencia artificial aplicada al agro.",
   },
 ];
 
-export default function Home() {
-  const [selectedCase, setSelectedCase] = useState(SUCCESS_CASES[0]);
+const PILARES = [
+  {
+    n: "01",
+    titulo: "IA puesta a trabajar",
+    texto:
+      "Cómo llevar la inteligencia artificial a ventas, atención, operación y finanzas de tu empresa, paso a paso y con tus propios procesos.",
+  },
+  {
+    n: "02",
+    titulo: "Lo que importa saber hoy",
+    texto:
+      "Los conocimientos que pesan en una era de cambio: qué herramientas valen la pena, cuáles son moda y cómo decidir sin perder tiempo ni dinero.",
+  },
+  {
+    n: "03",
+    titulo: "De la idea a la implementación",
+    texto:
+      "No es teoría. Cada curso termina con algo funcionando en tu negocio, enseñado por quienes ya lo montaron en plataformas reales.",
+  },
+];
 
+function Logo({ caso, grande = false }: { caso: Caso; grande?: boolean }) {
   return (
-    <div className="min-h-screen">
-      {/* Hero Section */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-ink-950 via-ink-900 to-ink-800 px-4 py-16 md:py-24">
-        <div className="pointer-events-none absolute -right-40 top-0 h-96 w-96 rounded-full bg-brand-500/10 blur-3xl" />
-        <div className="pointer-events-none absolute -left-40 -bottom-40 h-96 w-96 rounded-full bg-brand-400/10 blur-3xl" />
+    <div className={`flex items-center justify-center rounded-2xl bg-white ${grande ? "h-36 p-5" : "h-24 p-4"}`}>
+      {caso.logo ? (
+        <Image
+          src={caso.logo.src}
+          alt={`Logo de ${caso.nombre}`}
+          width={caso.logo.ancho}
+          height={caso.logo.alto}
+          className="max-h-full w-auto object-contain"
+        />
+      ) : (
+        <span className={`text-center font-extrabold tracking-tight text-noche-900 ${grande ? "text-2xl" : "text-lg"}`}>
+          {caso.nombre}
+        </span>
+      )}
+    </div>
+  );
+}
 
-        <div className="relative mx-auto max-w-6xl">
-          {/* Logo Section */}
-          <div className="mb-8 flex justify-center">
-            <div className="text-6xl md:text-7xl font-black">
-              <span className="bg-gradient-to-r from-brand-300 via-brand-500 to-purple-500 bg-clip-text text-transparent">NODUS</span>
-            </div>
-          </div>
-
-          <div className="text-center mb-12">
-            <p className="text-brand-300 text-lg font-semibold mb-2">En bloque somos más fuertes</p>
-            <h1 className="font-display text-5xl md:text-7xl font-black leading-tight mb-6">
-              Implementa IA en tu empresa
-            </h1>
-            <p className="text-xl text-fg/80 max-w-2xl mx-auto mb-8">
-              Cursos prácticos diseñados por <span className="text-brand-300 font-semibold">empresas reales</span> que ya ganaron con IA. Resultados medibles. Implementación segura.
-            </p>
-
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <a href="#cases" className="inline-block rounded-xl bg-gradient-to-r from-brand-400 to-brand-500 px-8 py-4 font-semibold text-ink-900 hover:shadow-lg hover:shadow-brand-500/50 transition-all">
-                Ver Casos de Éxito
-              </a>
-              <a href="#courses" className="inline-block rounded-xl border-2 border-brand-500 px-8 py-4 font-semibold text-brand-300 hover:bg-brand-500/10 transition-all">
-                Explorar Cursos
-              </a>
-            </div>
-          </div>
-
-          {/* Quick Stats */}
-          <div className="grid grid-cols-3 gap-4 max-w-2xl mx-auto text-center pt-8">
-            <div>
-              <p className="text-3xl font-bold text-brand-300">5+</p>
-              <p className="text-sm text-fg/60">Empresas en éxito</p>
-            </div>
-            <div>
-              <p className="text-3xl font-bold text-brand-300">+40%</p>
-              <p className="text-sm text-fg/60">Mejora promedio</p>
-            </div>
-            <div>
-              <p className="text-3xl font-bold text-brand-300">12+</p>
-              <p className="text-sm text-fg/60">Cursos diseñados</p>
-            </div>
-          </div>
+export default function Home() {
+  return (
+    <>
+      <header className="absolute inset-x-0 top-0 z-20">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5">
+          <a href="#inicio" className="rounded-xl bg-white px-4 py-2 shadow-lg shadow-black/30">
+            <Image src="/brand/nodus-academy-ia.webp" alt="Nodus Academy IA" width={900} height={300} priority className="h-9 w-auto sm:h-11" />
+          </a>
+          <nav className="hidden items-center gap-8 text-sm font-semibold text-white/85 md:flex">
+            <a href="#academia" className="hover:text-white">La academia</a>
+            <a href="#casos" className="hover:text-white">Casos de éxito</a>
+            <a href="#lista" className="fondo-marca rounded-full px-5 py-2.5 text-white hover:brightness-110">Lista de espera</a>
+          </nav>
         </div>
-      </section>
+      </header>
 
-      {/* Success Cases Section */}
-      <section id="cases" className="px-4 py-20 bg-gradient-to-b from-ink-800 to-ink-900">
-        <div className="mx-auto max-w-6xl">
-          <div className="mb-16 text-center">
-            <h2 className="mb-4 font-display text-5xl font-black">Casos de Éxito</h2>
-            <p className="text-xl text-fg/70">Empresas que transformaron su negocio con IA</p>
-          </div>
-
-          <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-5 mb-12">
-            {SUCCESS_CASES.map((case_, idx) => (
-              <button
-                key={idx}
-                onClick={() => setSelectedCase(case_)}
-                className={`group rounded-2xl border-2 p-6 text-center transition-all ${
-                  selectedCase.domain === case_.domain
-                    ? "border-brand-500 bg-brand-500/20 shadow-lg shadow-brand-500/30"
-                    : "border-white/10 bg-white/5 hover:border-brand-500/50 hover:bg-brand-500/10"
-                }`}
-              >
-                <div className="text-5xl mb-3">{case_.logo}</div>
-                <p className="font-bold text-fg">{case_.name}</p>
-                <p className="text-xs text-fg/60 mt-1">{case_.website}</p>
-              </button>
-            ))}
-          </div>
-
-          {/* Selected Case Details */}
-          <div className="rounded-3xl border-2 border-brand-500/30 bg-gradient-to-br from-brand-500/10 to-brand-500/5 p-8 md:p-12">
-            <div className="flex items-center gap-6 mb-6">
-              <div className="text-7xl">{selectedCase.logo}</div>
-              <div>
-                <h3 className="text-4xl font-bold text-fg">{selectedCase.name}</h3>
-                <p className="text-brand-300 text-lg">{selectedCase.website}</p>
-              </div>
+      <main id="inicio">
+        <section className="relative isolate overflow-hidden">
+          <Image src="/brand/hero-bloques.webp" alt="" fill priority sizes="100vw" className="-z-20 object-cover" />
+          <div className="absolute inset-0 -z-10 bg-gradient-to-b from-noche-900/80 via-noche-900/75 to-noche-900" />
+          <div className="mx-auto max-w-6xl px-5 pb-24 pt-40 md:pb-32 md:pt-52">
+            <p className="inline-flex items-center gap-2 rounded-full border border-cian/40 bg-noche-900/60 px-4 py-1.5 text-xs font-bold uppercase tracking-[.2em] text-cian">
+              <span className="h-2 w-2 rounded-full bg-cian" /> Academia en construcción
+            </p>
+            <h1 className="mt-6 max-w-4xl text-4xl font-black leading-[1.05] tracking-tight sm:text-6xl md:text-7xl">
+              Aprende a implementar <span className="texto-marca">inteligencia artificial</span> en tu empresa
+            </h1>
+            <p className="mt-6 max-w-2xl text-lg text-white/85 md:text-xl">
+              Cursos prácticos para empresas, enseñados por el equipo que ya puso la IA a trabajar en sus propias
+              plataformas. Sin humo: lo que funciona, cómo se monta y cuánto cuesta.
+            </p>
+            <div className="mt-9 flex flex-col gap-3 sm:flex-row">
+              <a href="#lista" className="fondo-marca rounded-xl px-7 py-4 text-center font-bold text-white shadow-lg shadow-azul/40 hover:brightness-110">
+                Quiero entrar a la lista de espera
+              </a>
+              <a href="#casos" className="rounded-xl border border-white/30 bg-white/5 px-7 py-4 text-center font-bold text-white backdrop-blur hover:bg-white/10">
+                Ver casos de éxito
+              </a>
             </div>
+          </div>
+        </section>
 
-            <p className="text-lg text-fg/85 mb-8">{selectedCase.description}</p>
+        <section aria-label="Empresas donde ya lo implementamos" className="border-y border-white/10 bg-noche-950">
+          <div className="mx-auto max-w-6xl px-5 py-10">
+            <p className="text-center text-xs font-bold uppercase tracking-[.22em] text-white/60">
+              Lo que enseñamos ya funciona en
+            </p>
+            <ul className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+              {CASOS.map((c) => (
+                <li key={c.dominio}>
+                  <Logo caso={c} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
 
-            <div className="grid grid-cols-2 gap-6 mb-8">
-              {selectedCase.stats.map((stat, idx) => (
-                <div key={idx} className="rounded-2xl bg-gradient-to-br from-white/10 to-white/5 p-6">
-                  <p className="text-sm text-fg/60 mb-2">{stat.label}</p>
-                  <p className="text-4xl font-black text-brand-300">{stat.value}</p>
-                </div>
+        <section id="academia" className="rejilla scroll-mt-10">
+          <div className="mx-auto max-w-6xl px-5 py-20 md:py-28">
+            <p className="text-sm font-bold uppercase tracking-[.2em] text-cian">La academia</p>
+            <h2 className="mt-3 max-w-3xl text-3xl font-black tracking-tight md:text-5xl">
+              La tecnología avanza a pasos gigantes. Tu empresa también puede.
+            </h2>
+            <div className="mt-12 grid gap-5 md:grid-cols-3">
+              {PILARES.map((p) => (
+                <article key={p.n} className="rounded-3xl border border-white/10 bg-noche-800/80 p-7 backdrop-blur">
+                  <p className="texto-marca text-4xl font-black">{p.n}</p>
+                  <h3 className="mt-4 text-xl font-extrabold">{p.titulo}</h3>
+                  <p className="mt-3 leading-relaxed text-white/75">{p.texto}</p>
+                </article>
               ))}
             </div>
-
-            <a
-              href={`https://${selectedCase.domain}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-block text-brand-300 font-semibold hover:text-brand-200 transition-colors"
-            >
-              Visitar sitio → {selectedCase.website}
-            </a>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* CTA Section */}
-      <section id="courses" className="border-t border-white/10 bg-gradient-to-b from-ink-900 to-ink-950 px-4 py-20">
-        <div className="mx-auto max-w-4xl text-center">
-          <h2 className="mb-6 font-display text-5xl font-black">¿Listo para transformar tu empresa?</h2>
-          <p className="mb-8 text-xl text-fg/70">
-            Únete a líderes empresariales que ya están implementando IA estratégicamente.
-          </p>
-
-          <div className="flex flex-col gap-4 sm:flex-row sm:justify-center">
-            <a href="https://nodus-academy.netlify.app/cursos" className="inline-block rounded-xl bg-gradient-to-r from-brand-400 to-brand-500 px-8 py-4 font-semibold text-ink-900 hover:shadow-lg hover:shadow-brand-500/50 transition-all">
-              Ver Todos los Cursos
-            </a>
-            <a href="mailto:info@nodus.academy" className="inline-block rounded-xl border-2 border-brand-500 px-8 py-4 font-semibold text-brand-300 hover:bg-brand-500/10 transition-all">
-              Contactar Ventas
-            </a>
+        <section id="casos" className="scroll-mt-10 bg-noche-950">
+          <div className="mx-auto max-w-6xl px-5 py-20 md:py-28">
+            <p className="text-sm font-bold uppercase tracking-[.2em] text-magenta">Casos de éxito</p>
+            <h2 className="mt-3 max-w-3xl text-3xl font-black tracking-tight md:text-5xl">
+              No enseñamos desde la teoría. Enseñamos desde lo que construimos.
+            </h2>
+            <p className="mt-4 max-w-2xl text-lg text-white/75">
+              Cinco plataformas en operación donde la inteligencia artificial ya hace parte del trabajo diario.
+            </p>
+            <ul className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {CASOS.map((c) => (
+                <li key={c.dominio} className="flex flex-col rounded-3xl border border-white/10 bg-noche-800 p-5">
+                  <Logo caso={c} grande />
+                  <h3 className="mt-5 text-xl font-extrabold">{c.nombre}</h3>
+                  <p className="mt-2 flex-1 text-white/75">{c.queEs}</p>
+                  <a
+                    href={`https://${c.dominio}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-5 inline-flex items-center gap-2 font-bold text-cian hover:underline"
+                  >
+                    {c.dominio} <span aria-hidden="true">↗</span>
+                  </a>
+                </li>
+              ))}
+              <li className="fondo-marca flex flex-col justify-between rounded-3xl p-7">
+                <h3 className="text-2xl font-black leading-tight">¿Tu empresa es el próximo caso?</h3>
+                <a href="#lista" className="mt-6 inline-block rounded-xl bg-white px-5 py-3 text-center font-bold text-noche-900 hover:bg-white/90">
+                  Entrar a la lista de espera
+                </a>
+              </li>
+            </ul>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Footer */}
-      <footer className="border-t border-white/10 bg-ink-950 px-4 py-12">
-        <div className="mx-auto max-w-6xl text-center">
-          <p className="text-fg/60">© 2024 Nodus Academy. Todos los derechos reservados.</p>
-          <p className="text-fg/40 text-sm mt-4">En bloque somos más fuertes</p>
+        <section id="lista" className="scroll-mt-10">
+          <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-20 md:grid-cols-2 md:py-28">
+            <Image
+              src="/brand/en-bloque.webp"
+              alt="En bloque somos más fuertes. Nodus Academy IA"
+              width={1254}
+              height={1254}
+              sizes="(min-width: 768px) 560px, 100vw"
+              className="w-full rounded-3xl border border-white/10 shadow-2xl shadow-violeta/30"
+            />
+            <div>
+              <p className="text-sm font-bold uppercase tracking-[.2em] text-cian">Lista de espera</p>
+              <h2 className="mt-3 text-3xl font-black tracking-tight md:text-5xl">
+                En bloque <span className="texto-marca">somos más fuertes</span>
+              </h2>
+              <p className="mb-8 mt-4 text-lg text-white/80">
+                Estamos montando los primeros cursos. Déjanos tus datos y te avisamos antes que a nadie cuando abran las
+                inscripciones.
+              </p>
+              <ListaDeEspera />
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer className="border-t border-white/10 bg-noche-950">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-5 py-8 text-sm text-white/60 sm:flex-row">
+          <p>© {new Date().getFullYear()} Nodus Academy IA</p>
+          <p>En bloque somos más fuertes</p>
         </div>
       </footer>
-    </div>
+    </>
   );
 }
