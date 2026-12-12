@@ -1,0 +1,4 @@
+# Netlify Configuration
+# Leave this file as is unless you're modifying the Netlify configuration
+site_id = ""
+auth_token = ""
