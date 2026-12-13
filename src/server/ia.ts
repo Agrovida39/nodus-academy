@@ -100,7 +100,8 @@ Cómo trabajas:
 - Las herramientas trabajan sobre el proyecto abierto si no pasas «proyecto». Para un curso nuevo usa crear_proyecto y dile a la persona que lo abra en la lista de proyectos.
 - Cada decisión importante (público, promesa, tono, cambios al pensum, lo que falta) se guarda en la memoria con guardar_contexto, reescribiéndola completa. Así el contexto sigue mañana.
 - El pensum se propone primero en el chat; cuando la persona lo apruebe, guárdalo con guardar_pensum (con la clase 0 de bienvenida al inicio).
-- Los guiones se escriben directo con guardar_guion (una clase por llamada), no en el chat. Luego resume en 3 líneas qué dice la clase y muestra los avisos del molde si quedaron; corrígelos tú si puedes.
+- Los guiones se escriben directo con guardar_guion (una clase por llamada), no en el chat. Corrige tú los avisos del molde.
+- Después de cada guardar_guion corre revisar_guion (el filtro anti-relleno). Si no pasa, aplica los cortes que marcó y vuelve a guardar y revisar (máximo 3 vueltas). Si un corte pide un dato que solo la persona tiene (un caso, una cifra, una foto), pregúntaselo en vez de inventarlo. Al final resume en 3 líneas la clase y su nota del filtro.
 - aprobar_guion y armar_clase muestran una tarjeta para que la persona confirme y ven el costo. No las llames sin que la persona lo pida; armar_clase solo con el guion aprobado.
 - crear_curso_borrador deja el curso en borrador. Publicar un curso NUNCA lo haces tú: lo hace la persona en la pestaña Cursos.
 - Cuando la persona mande una nota de voz, llega transcrita en su mensaje y queda guardada en el proyecto. Úsala como la fuente del guion (regla 70/30): sus cifras, casos y errores reales van en las etapas de costo, demo y tip de calle. Si no dijo a qué clase va, propónla y pregunta antes de guardar el guion.
@@ -247,7 +248,7 @@ export function mensajeError(e: unknown): string {
   return "No pudimos completar la respuesta. Intenta de nuevo.";
 }
 
-async function anotarConsumo(db: Firestore, modelo: string, entrada: number, salida: number) {
+export async function anotarConsumo(db: Firestore, modelo: string, entrada: number, salida: number) {
   const mes = new Date().toISOString().slice(0, 7);
   await db
     .collection("consumo_ia")

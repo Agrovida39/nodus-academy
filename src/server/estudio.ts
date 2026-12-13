@@ -2,6 +2,7 @@
 // y el estado de su video. Lo usan Nodus IA (el chat del súper admin) y el conector de Claude (MCP) con las mismas
 // herramientas. Las herramientas que gastan dinero o aprueban algo no corren solas: devuelven lo que costarían y
 // esperan el «sí» de la persona (ver CONFIRMAR).
+import { createHash } from "node:crypto";
 import type { Firestore } from "firebase-admin/firestore";
 import { guardarCurso } from "./academia.ts";
 import { MAX_NOTA, transcribir } from "./nota.ts";
@@ -161,6 +162,11 @@ export function limpiarGuion(v: unknown): { escenas: Escena[]; avisos: string[];
         break;
     }
   }
+  // Frases vacías que no le enseñan nada a nadie (el filtro con IA revisa el resto).
+  for (const e of escenas) {
+    const vacia = FRASES_VACIAS.find((r) => r.test(e.voz));
+    if (vacia) avisos.push(`Escena «${e.id}»: «${vacia.exec(e.voz)![0]}» es relleno; ve directo al punto.`);
+  }
   // Cada «cuando» tiene que ser una frase que la voz de esa escena dice de verdad.
   for (const e of escenas) {
     const dicho = e.voz.toLowerCase();
@@ -176,6 +182,24 @@ export function limpiarGuion(v: unknown): { escenas: Escena[]; avisos: string[];
   if (minutos > 8.5) avisos.push(`La clase dura unos ${minutos.toFixed(1)} minutos: pártela en dos (máximo 8).`);
   return { escenas, avisos, caracteres };
 }
+
+/** Relleno típico de cursos: si aparece, la frase sobra. */
+const FRASES_VACIAS = [
+  /en el mundo (de hoy|actual)/i,
+  /hoy en día/i,
+  /(la )?ia (está|esta) revolucionando[^.]*/i,
+  /es (muy|súper|super|realmente) importante/i,
+  /como todos sabemos/i,
+  /sin más preámbulos?/i,
+  /en este (video|vídeo) (vamos|voy) a (ver|hablar)/i,
+  /no te lo (puedes )?pierdas/i,
+  /dale like/i,
+  /cabe (resaltar|destacar|mencionar)/i,
+  /es importante (destacar|resaltar|mencionar)/i,
+  /el día de hoy/i,
+  /el cielo es el límite/i,
+  /(básicamente|literalmente),/i,
+];
 
 /** Avisos de las 6 etapas: que estén todas, en orden, con escenas de su tipo, y un gancho corto y sin saludos. */
 function revisarEtapas(escenas: Escena[]): string[] {
@@ -277,7 +301,7 @@ export async function verProyecto(db: Firestore, id: string) {
     clases: (pensum?.modulos ?? []).flatMap((m) =>
       m.clases.map((c) => {
         const d = porId.get(c.id);
-        return { id: c.id, modulo: m.titulo, titulo: c.titulo, estado: (d?.estado as string) ?? "sin guion", escenas: Array.isArray(d?.escenas) ? d.escenas.length : 0, avisos: (d?.avisos as string[]) ?? [], video: (d?.video as string) ?? null, ...(d?.detalle ? { detalle: String(d.detalle) } : {}) };
+        return { id: c.id, modulo: m.titulo, titulo: c.titulo, estado: (d?.estado as string) ?? "sin guion", escenas: Array.isArray(d?.escenas) ? d.escenas.length : 0, avisos: (d?.avisos as string[]) ?? [], video: (d?.video as string) ?? null, filtro: filtroDe(d), ...(d?.detalle ? { detalle: String(d.detalle) } : {}) };
       }),
     ),
   };
@@ -328,6 +352,15 @@ async function notaDesdeEnlace(db: Firestore, proyecto: string, url: unknown, no
   return { ...n, texto: t.texto };
 }
 
+/** El resultado del filtro anti-relleno de una clase, y si sigue valiendo para el guion actual. */
+function filtroDe(d: Record<string, unknown> | undefined) {
+  const r = d?.revision as { nota?: number; pasa?: boolean; huella?: string } | undefined;
+  if (!r || !Array.isArray(d?.escenas)) return null;
+  return { nota: Number(r.nota) || 0, pasa: Boolean(r.pasa), vigente: r.huella === huellaGuion(d.escenas) };
+}
+/** Huella del guion: la revisión del filtro vale solo para esta versión exacta. */
+export const huellaGuion = (escenas: unknown) => createHash("sha256").update(JSON.stringify(escenas)).digest("hex").slice(0, 20);
+
 async function tocar(db: Firestore, id: string, datos: Record<string, unknown> = {}) {
   const r = ref(db, id);
   if (!(await r.get()).exists) throw new ErrorAcademia("Ese proyecto no existe.", null, 404);
@@ -351,7 +384,7 @@ export async function leerGuion(db: Firestore, proyecto: string, claseId: unknow
   const s = await ref(db, proyecto).collection("clases").doc(id).get();
   if (!s.exists) throw new ErrorAcademia(`La clase «${id}» todavía no tiene guion.`, null, 404);
   const d = s.data()!;
-  return { clase: id, estado: d.estado, escenas: d.escenas, avisos: d.avisos ?? [], video: d.video ?? null, detalle: d.detalle ?? null, enviadoMs: Number(d.enviadoMs) || 0 };
+  return { clase: id, estado: d.estado, escenas: d.escenas, avisos: d.avisos ?? [], video: d.video ?? null, detalle: d.detalle ?? null, enviadoMs: Number(d.enviadoMs) || 0, filtro: filtroDe(d), revision: d.revision ?? null };
 }
 
 /** El curso de la academia (en borrador) con el temario del pensum; los videos se ponen cuando la fábrica los arma. */
@@ -420,7 +453,12 @@ export const HERRAMIENTAS_ESTUDIO: HerramientaEstudio[] = [
     description: "Guarda (o reemplaza) el guion de una clase con el molde de escenas. Devuelve avisos si algo no cumple el molde: corrígelos y vuelve a guardar.",
     parameters: obj({ ...PROYECTO, clase: { type: "string" }, escenas: { type: "array", items: { type: "object", description: "{ id, etapa (gancho|costo|mapa|demo|calle|accion; la bienvenida no lleva), tipo, voz, ...campos del tipo }" } } }, ["clase", "escenas"]),
   },
-  { name: "aprobar_guion", description: "Marca el guion de una clase como aprobado para armar el video. Lo confirma la persona en pantalla.", parameters: obj({ ...PROYECTO, clase: { type: "string" } }, ["clase"]), confirmar: true },
+  {
+    name: "revisar_guion",
+    description: "Filtro anti-relleno: una IA califica el guion (densidad, prueba real, tarea accionable, claridad y veracidad, sobre 100) comparándolo con las notas de voz, y devuelve las frases exactas que hay que cortar o cambiar. Pasa con 75 o más, sin promesas de ganancias ni datos sin fuente. Córrelo después de cada guardar_guion y corrige hasta que pase. Cuesta unos centavos de OpenAI.",
+    parameters: obj({ ...PROYECTO, clase: { type: "string" } }, ["clase"]),
+  },
+  { name: "aprobar_guion", description: "Marca el guion de una clase como aprobado para armar el video. Solo si pasó el filtro anti-relleno con esta misma versión (o con «forzar» y el motivo, si la persona lo pide). Lo confirma la persona en pantalla.", parameters: obj({ ...PROYECTO, clase: { type: "string" }, forzar: { type: "boolean" }, motivo: { type: "string" } }, ["clase"]), confirmar: true },
   { name: "elegir_voz", description: "La voz del narrador de todo el curso. La primera opción es LucidVoice (id = apiVoiceId, lucidbot-…); ElevenLabs (id = voice_id) es el respaldo. Con «para_todos» queda como la voz de todos los proyectos que no tengan una propia.", parameters: obj({ ...PROYECTO, proveedor: { type: "string", enum: [...PROVEEDORES_VOZ] }, id: { type: "string" }, nombre: { type: "string" }, para_todos: { type: "boolean" } }, ["proveedor", "id", "nombre"]) },
   { name: "crear_curso_borrador", description: "Crea o actualiza en la academia el curso de este proyecto, en borrador, con el temario del pensum. Nunca lo publica.", parameters: obj({ ...PROYECTO, precio: { type: "integer", description: "Precio en pesos colombianos (se redondea a miles; 0 = gratis)." }, resumen: { type: "string" } }) },
   { name: "armar_clase", description: "Manda a la fábrica de video una clase con el guion aprobado: voz, pizarra, clips y subida a Bunny. Gasta créditos: la persona lo confirma en pantalla.", parameters: obj({ ...PROYECTO, clase: { type: "string" } }, ["clase"]), confirmar: true },
@@ -431,7 +469,11 @@ export async function presupuesto(db: Firestore, nombre: string, a: Record<strin
   const p = texto(a.proyecto, 60) || proyecto;
   const g = await leerGuion(db, p, a.clase);
   const caracteres = (g.escenas as Escena[]).reduce((n, e) => n + String(e.voz).length, 0);
-  if (nombre === "aprobar_guion") return { resumen: `Aprobar el guion de la clase ${g.clase} (${(g.escenas as unknown[]).length} escenas${g.avisos.length ? `, ${g.avisos.length} avisos sin resolver` : ""}).`, costo: "Gratis" };
+  if (nombre === "aprobar_guion") {
+    const f = g.filtro;
+    const filtro = a.forzar === true ? `SIN pasar el filtro anti-relleno (motivo: ${texto(a.motivo, 300) || "sin motivo"})` : f ? `filtro anti-relleno ${f.nota}/100${f.pasa ? " ✓" : " ✗"}${f.vigente ? "" : ", revisión vieja"}` : "sin revisar por el filtro";
+    return { resumen: `Aprobar el guion de la clase ${g.clase} (${(g.escenas as unknown[]).length} escenas, ${filtro}${g.avisos.length ? `, ${g.avisos.length} avisos sin resolver` : ""}).`, costo: "Gratis" };
+  }
   const { voz } = await verProyecto(db, p);
   return { resumen: `Armar el video de la clase ${g.clase} con la voz de ${voz.nombre}: voz, pizarra y subida a Bunny.`, costo: `${costoVoz(voz, caracteres)} por la voz + clips de stock que use` };
 }
@@ -463,10 +505,22 @@ export async function usarEstudio(db: Firestore, nombre: string, a: Record<strin
       return notaDesdeEnlace(db, p, a.url, a.nombre);
     case "guardar_guion":
       return guardarGuion(db, p, a.clase, a.escenas);
+    case "revisar_guion": {
+      const { revisarGuion } = await import("./critico.ts");
+      return revisarGuion(db, p, a.clase);
+    }
     case "aprobar_guion": {
       const g = await leerGuion(db, p, a.clase);
-      await ref(db, p).collection("clases").doc(g.clase).set({ estado: "aprobado", aprobadoMs: Date.now() }, { merge: true });
-      return { ok: true, clase: g.clase, estado: "aprobado" };
+      const motivo = texto(a.motivo, 300);
+      if (a.forzar === true && motivo.length < 10) throw new ErrorAcademia("Para aprobarlo sin pasar el filtro, escribe el motivo (una frase de al menos 10 letras).");
+      const forzado = a.forzar === true;
+      if (!forzado) {
+        if (!g.filtro) throw new ErrorAcademia("Primero pasa el guion por el filtro anti-relleno (revisar_guion).");
+        if (!g.filtro.vigente) throw new ErrorAcademia("El guion cambió después de la última revisión: pásalo otra vez por el filtro (revisar_guion).");
+        if (!g.filtro.pasa) throw new ErrorAcademia(`El guion no pasó el filtro anti-relleno (${g.filtro.nota}/100): corrige los cortes que marcó y revísalo de nuevo. Si la persona quiere aprobarlo así, usa «forzar» con el motivo.`);
+      }
+      await ref(db, p).collection("clases").doc(g.clase).set({ estado: "aprobado", aprobadoMs: Date.now(), ...(forzado ? { forzado: motivo } : {}) }, { merge: true });
+      return { ok: true, clase: g.clase, estado: "aprobado", ...(forzado ? { forzado: motivo } : { filtro: g.filtro!.nota }) };
     }
     case "elegir_voz": {
       const prov = PROVEEDORES_VOZ.find((x) => x === a.proveedor) ?? "lucidvoice";

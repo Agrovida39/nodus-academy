@@ -7,6 +7,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { alinear, letrasDePalabras } from "../herramientas/fabrica/alinear.mjs";
 import { base } from "../src/server/base.ts";
 import { crearProyecto, usarEstudio, verProyecto } from "../src/server/estudio.ts";
+import { revisarGuion } from "../src/server/critico.ts";
 import { claseParaFabrica, exigirFabrica, pedirVoz, resultadoFabrica, tiempos } from "../src/server/fabrica.ts";
 
 assert.ok(process.env.FIRESTORE_EMULATOR_HOST, "estas pruebas solo corren contra el emulador");
@@ -48,6 +49,8 @@ test("de la orden al video: guion para la fábrica, resultado en la clase y en e
   await usarEstudio(db, "guardar_pensum", { modulos: [{ titulo: "Uno", clases: [{ id: "1-1", titulo: "Rol" }] }] }, id);
   await usarEstudio(db, "guardar_guion", { clase: "1-1", escenas: GUION }, id);
   await assert.rejects(claseParaFabrica(db, id, "1-1"), /primero se aprueba/, "un guion sin aprobar no sale");
+  const filtro = { chat: { completions: { create: async () => ({ model: "falso", choices: [{ message: { content: JSON.stringify({ puntajes: { densidad: 25, prueba_real: 25, accionable: 20, claridad: 15, veracidad: 15 }, resumen: "", cortes: [], falta: [] }) } }] }) } } };
+  await revisarGuion(db, id, "1-1", filtro);
   await usarEstudio(db, "aprobar_guion", { clase: "1-1" }, id);
   await usarEstudio(db, "elegir_voz", { proveedor: "elevenlabs", id: "voz-prueba", nombre: "Respaldo" }, id);
   const { cursoId } = await usarEstudio(db, "crear_curso_borrador", { precio: 90_000 }, id);

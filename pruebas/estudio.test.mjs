@@ -6,10 +6,16 @@ import { base } from "../src/server/base.ts";
 import { crearProyecto, estimarVoz, GENERAL, limpiarGuion, limpiarPensum, listarProyectos, usarEstudio, verProyecto } from "../src/server/estudio.ts";
 import { leerMensajes, limpiarAdjuntos, prepararTurno, resolverHerramienta, vuelta } from "../src/server/ia.ts";
 import { tipoAudio } from "../src/server/nota.ts";
+import { revisarGuion } from "../src/server/critico.ts";
 import { atender, HERRAMIENTAS } from "../src/server/mcp.ts";
 
 assert.ok(process.env.FIRESTORE_EMULATOR_HOST, "estas pruebas solo corren contra el emulador");
 const db = base();
+
+/** El filtro anti-relleno con una respuesta fija (sin OpenAI). Sin «usage» no se anota consumo. */
+const critico = (d) => ({ chat: { completions: { create: async () => ({ model: "falso", choices: [{ message: { content: JSON.stringify(d) } }] }) } } });
+const BUENO = { puntajes: { densidad: 22, prueba_real: 20, accionable: 18, claridad: 13, veracidad: 14 }, resumen: "Clase útil.", cortes: [], falta: [] };
+const pasarFiltro = (id, clase = "1-1") => revisarGuion(db, id, clase, critico(BUENO));
 
 const PENSUM = {
   modulos: [
@@ -79,6 +85,8 @@ test("proyecto: pensum, guion, aprobación, curso en borrador y fábrica", async
   assert.equal(g.escenas, 8);
   assert.deepEqual(g.avisos, []);
   await assert.rejects(usarEstudio(db, "armar_clase", { clase: "1-1" }, id), /Primero aprueba/);
+  await assert.rejects(usarEstudio(db, "aprobar_guion", { clase: "1-1" }, id), /filtro anti-relleno/, "sin revisar no se aprueba");
+  await pasarFiltro(id);
   await usarEstudio(db, "aprobar_guion", { clase: "1-1" }, id);
   await assert.rejects(usarEstudio(db, "armar_clase", { clase: "1-1" }, id), /Falta la voz del narrador/, "sin voz no gasta nada");
   // Un proyecto viejo con Alejo (Magnific, sin llave) pasa a la voz predeterminada.
@@ -138,6 +146,7 @@ test("Nodus IA: la conversación se guarda, las herramientas que cuestan esperan
   const { id } = await crearProyecto(db, "Curso de IA", "");
   await usarEstudio(db, "guardar_pensum", PENSUM, id);
   await usarEstudio(db, "guardar_guion", { clase: "1-1", escenas: GUION }, id);
+  await pasarFiltro(id);
   const quien = { uid: "admin", nombre: "Equipo" };
   const ia = openaiFalso([
     { texto: "Listo, guardo la memoria y apruebo el guion.", llamadas: [{ id: "c1", nombre: "guardar_contexto", args: { contexto: "Para emprendedores." } }, { id: "c2", nombre: "aprobar_guion", args: { clase: "1-1" } }] },
@@ -175,6 +184,7 @@ test("Nodus IA: si la persona sigue escribiendo, la tarjeta pendiente se cierra 
   const { id } = await crearProyecto(db, "Otro curso", "");
   await usarEstudio(db, "guardar_pensum", PENSUM, id);
   await usarEstudio(db, "guardar_guion", { clase: "1-1", escenas: GUION }, id);
+  await pasarFiltro(id);
   const ia = openaiFalso([{ llamadas: [{ id: "x1", nombre: "aprobar_guion", args: { clase: "1-1" } }] }, { texto: "Ok." }]);
   await vuelta(db, id, await prepararTurno(db, id, "Apruébala", []), { uid: "a", nombre: "" }, () => undefined, undefined, ia);
   const conv = await prepararTurno(db, id, "Mejor no, cambia el título", []);
@@ -224,4 +234,47 @@ test("nota de voz: se transcribe, se guarda en el proyecto y llega como texto (n
   assert.match(nota.texto, /30 %/);
   await assert.rejects(usarEstudio(db, "ver_nota", { id: "no-existe" }, id), /no existe/);
   await assert.rejects(usarEstudio(db, "transcribir_nota", { url: "http://inseguro.co/a.mp3" }, id), /https/);
+});
+
+test("filtro anti-relleno: nota, cortes reales, revisión vieja y aprobación forzada con motivo", async () => {
+  const { id } = await crearProyecto(db, "Filtro", "");
+  await usarEstudio(db, "guardar_pensum", PENSUM, id);
+  await usarEstudio(db, "guardar_guion", { clase: "1-1", escenas: GUION }, id);
+  // Un guion genérico: nota baja, una frase inventada que no está en la voz no cuenta como corte.
+  const malo = await revisarGuion(db, id, "1-1", critico({
+    puntajes: { densidad: 30, prueba_real: 8, accionable: 15, claridad: 12, veracidad: 12 },
+    resumen: "Genérico.",
+    cortes: [
+      { escena: "portada", frase: "vas a escribir un prompt que vende", problema: "promesa", cambio: "borrar" },
+      { escena: "portada", frase: "esta frase no existe", problema: "relleno", cambio: "borrar" },
+    ],
+    falta: ["un caso real"],
+  }));
+  assert.equal(malo.puntajes.densidad, 25, "el puntaje no pasa del máximo");
+  assert.equal(malo.nota, 72);
+  assert.equal(malo.pasa, false);
+  assert.deepEqual(malo.cortes.map((c) => c.frase), ["vas a escribir un prompt que vende"], "solo cortes con la frase exacta");
+  let v = await verProyecto(db, id);
+  assert.deepEqual(v.clases.find((c) => c.id === "1-1").filtro, { nota: 72, pasa: false, vigente: true });
+  await assert.rejects(usarEstudio(db, "aprobar_guion", { clase: "1-1" }, id), /no pasó el filtro anti-relleno \(72\/100\)/);
+  await assert.rejects(usarEstudio(db, "aprobar_guion", { clase: "1-1", forzar: true, motivo: "ya" }, id), /escribe el motivo/);
+
+  // Nota alta pero con una promesa: no pasa.
+  const promesa = await revisarGuion(db, id, "1-1", critico({ ...BUENO, cortes: [{ escena: "portada", frase: "un prompt que vende", problema: "promesa", cambio: "un prompt claro" }] }));
+  assert.equal(promesa.nota, 87);
+  assert.equal(promesa.pasa, false);
+
+  // Pasa, pero si el guion cambia la revisión queda vieja.
+  assert.equal((await pasarFiltro(id)).pasa, true);
+  await usarEstudio(db, "guardar_guion", { clase: "1-1", escenas: [{ ...GUION[0], voz: "En 5 minutos vas a escribir un prompt." }, ...GUION.slice(1)] }, id);
+  v = await verProyecto(db, id);
+  assert.equal(v.clases.find((c) => c.id === "1-1").filtro.vigente, false);
+  await assert.rejects(usarEstudio(db, "aprobar_guion", { clase: "1-1" }, id), /cambió después/);
+  const forzado = await usarEstudio(db, "aprobar_guion", { clase: "1-1", forzar: true, motivo: "La persona lo grabó así a propósito." }, id);
+  assert.equal(forzado.forzado, "La persona lo grabó así a propósito.");
+  assert.equal((await verProyecto(db, id)).clases.find((c) => c.id === "1-1").estado, "aprobado");
+
+  // Las frases vacías se avisan al guardar, sin gastar IA.
+  const vacio = limpiarGuion([{ ...GUION[0], voz: "Hoy en día la IA está revolucionando todo." }, ...GUION.slice(1)]);
+  assert.ok(vacio.avisos.some((a) => /es relleno/.test(a)));
 });

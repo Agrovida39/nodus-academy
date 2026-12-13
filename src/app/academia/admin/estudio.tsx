@@ -10,7 +10,7 @@ import { api, apiFlujo, ErrorApi } from "@/lib/nodus";
 type Llamada = { id: string; function: { name: string; arguments: string }; confirmar?: boolean };
 type Mensaje = { id: string; rol: "user" | "assistant" | "tool"; texto: string; llamadas?: Llamada[]; llamadaId?: string; herramienta?: string; ok?: boolean; adjuntos?: string[] };
 type ProyectoLista = { id: string; titulo: string; modulos: number; clases: number; cursoId: string | null };
-type Clase = { id: string; modulo: string; titulo: string; estado: string; escenas: number; avisos: string[]; video: string | null; detalle?: string };
+type Clase = { id: string; modulo: string; titulo: string; estado: string; escenas: number; avisos: string[]; video: string | null; detalle?: string; filtro: { nota: number; pasa: boolean; vigente: boolean } | null };
 type Proyecto = { id: string; titulo: string; contexto: string; voz: { proveedor: string; id: string; nombre: string }; cursoId: string | null; pensum: { modulos: { titulo: string; clases: { id: string }[] }[] } | null; clases: Clase[] };
 type Vista = { proyectos: ProyectoLista[]; proyecto: Proyecto; mensajes: Mensaje[]; conIa: boolean };
 type Evento = { t: "text"; v: string } | { t: "tool"; name: string } | { t: "done"; mensaje: { texto: string; llamadas: Llamada[] } } | { t: "error"; message: string };
@@ -30,6 +30,7 @@ const ACCION: Record<string, string> = {
   guardar_pensum: "Guardó el pensum",
   ver_guion: "Leyó un guion",
   guardar_guion: "Guardó un guion",
+  revisar_guion: "Revisó un guion",
   aprobar_guion: "Aprobó un guion",
   elegir_voz: "Cambió la voz",
   crear_curso_borrador: "Actualizó el curso en borrador",
@@ -502,6 +503,11 @@ export function NodusIA() {
                       <div key={c.id} className="mt-1 pl-3 text-sm">
                         <span className="text-white/80">{c.titulo}</span> <span className={`text-xs font-bold ${ESTADO_CLASE[c.estado] ?? "text-white/50"}`}>· {c.estado.replace("_", " ")}</span>
                         {c.avisos.length > 0 && <p className="text-xs text-amber-200/80">⚠ {c.avisos.length} aviso(s) del molde</p>}
+                        {c.filtro && (
+                          <p className={`text-xs ${!c.filtro.vigente ? "text-white/45" : c.filtro.pasa ? "text-emerald-200/90" : "text-rose-200/90"}`}>
+                            Filtro anti-relleno: {c.filtro.nota}/100 {!c.filtro.vigente ? "· el guion cambió, falta revisarlo" : c.filtro.pasa ? "✓" : "✗ no pasa"}
+                          </p>
+                        )}
                         {c.estado === "error" && c.detalle && <p className="text-xs text-rose-200/80">✖ {c.detalle}</p>}
                         {c.estado === "en_fabrica" && <p className="text-xs text-violet-200/70">Armándose: tarda entre 5 y 15 minutos.</p>}
                       </div>
