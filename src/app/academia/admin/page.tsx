@@ -8,7 +8,10 @@ import { useEffect, useState } from "react";
 import { BotonGoogle, CrearClave, Separador } from "../google";
 import { CURSOS, leccionesCurso, pesos, precioCurso } from "@/lib/academia";
 import { esSuperAdmin, guardarBorradores, leerBorradores } from "@/lib/academia-demo";
-import { ingresar, leerSesion, salir } from "@/lib/innova";
+import { CUENTA, ingresar, leerSesion, salir } from "@/lib/innova";
+
+/** Sin empresa conectada todo es de ejemplo: el panel se puede ver sin ingresar. Con datos reales, nunca. */
+const DEMO = !CUENTA;
 
 type Pago = { ref: string; estudiante: string; valor: number; banco: string; estado: "Aprobado" | "En proceso" | "Rechazado"; fecha: string };
 type Estudiante = { nombre: string; saldo: number; cursos: string[]; recargado: number; kit?: "Por despachar" | "Enviado" };
@@ -70,7 +73,11 @@ const ventasAliado = (a: Aliado) => a.cursos.reduce((s, slug) => s + ingresos(sl
 /** Compuerta: solo entra el usuario del súper admin. */
 export default function SuperAdmin() {
   const [admin, setAdmin] = useState<string | null | undefined>(undefined);
+  // Vista sin ingreso: solo mientras la academia está en demostración (todo lo que muestra son datos de ejemplo).
+  const [vista, setVista] = useState(false);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- la dirección solo existe en el navegador
+    if (DEMO && new URLSearchParams(window.location.search).get("vista") === "demo") setVista(true);
     const s = leerSesion();
     if (!s) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- la sesión guardada solo existe en el navegador
@@ -80,6 +87,16 @@ export default function SuperAdmin() {
     esSuperAdmin(s.email).then((ok) => setAdmin(ok ? s.email : null));
   }, []);
   if (admin === undefined) return <main className="mx-auto max-w-6xl px-4 py-10 text-white/70">Cargando…</main>;
+  if (!admin && vista)
+    return (
+      <PanelAdmin
+        admin="Vista de demostración"
+        cerrar={() => {
+          window.history.replaceState(null, "", window.location.pathname);
+          setVista(false);
+        }}
+      />
+    );
   if (!admin) return <Acceso entrar={setAdmin} />;
   return (
     <PanelAdmin
@@ -153,6 +170,12 @@ function Acceso({ entrar }: { entrar: (email: string) => void }) {
         <CrearClave email={email} fallo={setError} />
         <p className="mt-4 text-xs text-white/55">Es el mismo usuario con el que entras a INNOVA: con Google o con correo y contraseña.</p>
       </section>
+      {DEMO && (
+        <a href="/academia/admin?vista=demo" className="mt-4 block rounded-2xl border border-white/15 bg-white/5 px-5 py-4 text-center text-sm font-extrabold text-white hover:bg-white/10">
+          Ver el panel sin entrar
+          <span className="mt-0.5 block text-xs font-semibold text-white/60">Demostración con datos de ejemplo</span>
+        </a>
+      )}
     </main>
   );
 }
@@ -201,7 +224,7 @@ function PanelAdmin({ admin, cerrar }: { admin: string; cerrar: () => void }) {
           <p className="mt-1 text-sm text-white/65">Aquí se montan y publican los cursos y se ve toda la academia.</p>
         </div>
         <p className="text-xs text-white/60">
-          {admin.toLowerCase()} ·{" "}
+          {admin.includes("@") ? admin.toLowerCase() : admin} ·{" "}
           <button onClick={cerrar} className="font-semibold underline underline-offset-4 hover:text-white">
             Salir
           </button>
