@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
-import { CURSOS, INGRESO_MINIMO, RECARGAS, RUTAS, leccionesCurso, pesos, precioCurso } from "@/lib/academia";
+import { CURSOS, INGRESO_MINIMO, RECARGAS, RUTAS, pesos, precioCurso } from "@/lib/academia";
+import { TarjetaCurso } from "./portada";
 
 function Icono({ nombre, tam = 72, className = "" }: { nombre: string; tam?: number; className?: string }) {
   return <Image src={`/iconos/${nombre}.webp`} alt="" width={tam} height={tam} className={`rounded-2xl ${className}`} />;
@@ -24,10 +25,10 @@ const PASOS = [
 ];
 
 const VIDEOS_ADMIN = [
-  { n: "1", titulo: "Crear el curso", texto: "Nombre, ruta, ícono, descripción y si lleva kit de práctica." },
+  { n: "1", titulo: "Crear el curso", texto: "Nombre, subtítulo, descripción, miniatura, ruta y si lleva kit de práctica." },
   { n: "2", titulo: "Armar los módulos", texto: "Cada módulo tiene su título, su precio y el orden en que aparece." },
-  { n: "3", titulo: "Subir las lecciones", texto: "A cada lección se le sube su video, un PDF o guía y, si aplica, un ejercicio del laboratorio." },
-  { n: "4", titulo: "Marcar la vista previa", texto: "Una lección queda abierta para todos: es la muestra gratis del curso." },
+  { n: "3", titulo: "Subir los videos", texto: "A cada módulo se le suben sus videos; cada uno puede llevar una guía en PDF y un ejercicio del laboratorio." },
+  { n: "4", titulo: "Marcar la vista previa", texto: "Un video queda abierto para todos: es la muestra gratis del curso." },
   { n: "5", titulo: "Publicar", texto: "El curso pasa de borrador a publicado y aparece en el catálogo de los estudiantes." },
 ];
 
@@ -50,7 +51,7 @@ const CADENA = [
 const FASES = [
   { fase: "Fase 1", titulo: "Base de la plataforma", texto: "Registro, wallet, recargas PSE con InnovaPay, catálogo, bloqueo de módulos y reproductor de video." },
   { fase: "Fase 2", titulo: "Panel súper admin", texto: "Crear cursos, subir videos, precios, estudiantes, pagos, ajustes de saldo y despacho de kits." },
-  { fase: "Fase 3", titulo: "Laboratorio", texto: "Las herramientas de IA dentro de la academia, con ejercicios guiados en cada lección." },
+  { fase: "Fase 3", titulo: "Laboratorio", texto: "Las herramientas de IA dentro de la academia, con ejercicios guiados en cada video." },
   { fase: "Fase 4", titulo: "Certificados y comunidad", texto: "Exámenes, certificados verificables y espacio de preguntas por curso." },
 ];
 
@@ -172,23 +173,16 @@ export default function PropuestaAcademia() {
 
       {/* Catálogo */}
       <section className="border-t border-white/10 py-12">
-        <Titulo etiqueta="Los cursos" texto="Cuatro rutas. Cada curso tiene su ícono, sus módulos y su precio a la vista.">
+        <Titulo etiqueta="Los cursos" texto="Se ven como un canal de videos: cada curso con su miniatura, subtítulo, descripción, módulos, videos por módulo y precio.">
           Lo que el estudiante encuentra adentro
         </Titulo>
         {RUTAS.map((ruta) => (
           <div key={ruta} className="mt-8">
             <h3 className="text-sm font-bold uppercase tracking-[.18em] text-white/60">{ruta}</h3>
-            <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="mt-4 grid gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
               {CURSOS.filter((c) => c.ruta === ruta).map((c) => (
-                <li key={c.slug} className="flex gap-4 rounded-2xl border border-white/10 bg-noche-800 p-4">
-                  <Icono nombre={c.icono} tam={72} className="h-[72px] w-[72px] shrink-0" />
-                  <div className="min-w-0">
-                    <p className="font-extrabold leading-snug">{c.titulo}</p>
-                    <p className="mt-1 text-xs text-white/65">
-                      {c.modulos.length} módulos · {leccionesCurso(c)} lecciones{c.kit ? " · con kit" : ""}
-                    </p>
-                    <p className="mt-2 font-black text-cian">{pesos(precioCurso(c))}</p>
-                  </div>
+                <li key={c.slug}>
+                  <TarjetaCurso curso={c} pie={pesos(precioCurso(c))} />
                 </li>
               ))}
             </ul>
@@ -207,9 +201,9 @@ export default function PropuestaAcademia() {
         <div className="mt-8 grid gap-6 lg:grid-cols-2">
           <ul className="space-y-2.5">
             {[
-              { estado: "Vista previa", color: "text-cian border-cian/40 bg-cian/10", titulo: "Lección de muestra", texto: "Abierta para todos. Sirve para decidir si el curso es para ti." },
+              { estado: "Vista previa", color: "text-cian border-cian/40 bg-cian/10", titulo: "Video de muestra", texto: "Abierta para todos. Sirve para decidir si el curso es para ti." },
               { estado: "Pagado", color: "text-emerald-300 border-emerald-300/40 bg-emerald-300/10", titulo: "Módulo desbloqueado", texto: "Videos, guías y ejercicios disponibles, sin límite de veces." },
-              { estado: "Bloqueado", color: "text-white/70 border-white/25 bg-white/5", titulo: "Módulo con candado", texto: "Se ven el título, las lecciones y el precio. El botón dice «Desbloquear»." },
+              { estado: "Bloqueado", color: "text-white/70 border-white/25 bg-white/5", titulo: "Módulo con candado", texto: "Se ven el título, cuántos videos trae y el precio. El botón dice «Desbloquear»." },
             ].map((f) => (
               <li key={f.estado} className="flex items-center gap-4 rounded-2xl border border-white/10 bg-noche-800 p-4">
                 <span className={`w-28 shrink-0 rounded-full border px-3 py-1 text-center text-xs font-bold ${f.color}`}>{f.estado}</span>
@@ -252,7 +246,7 @@ export default function PropuestaAcademia() {
           <p className="font-extrabold text-white">La estructura de un curso</p>
           <p className="mt-2">
             <b className="text-cian">Curso</b> → <b className="text-cian">Módulos</b> (cada uno con precio) →{" "}
-            <b className="text-cian">Lecciones</b> (video + guía + ejercicio) → <b className="text-cian">Examen</b> →{" "}
+            <b className="text-cian">Videos</b> (cada uno con guía y ejercicio) → <b className="text-cian">Examen</b> →{" "}
             <b className="text-cian">Certificado</b>
           </p>
           <p className="mt-2">
@@ -287,7 +281,7 @@ export default function PropuestaAcademia() {
       <section className="border-t border-white/10 py-12">
         <div className="flex items-start gap-4">
           <Icono nombre="laboratorio" tam={80} className="hidden sm:block" />
-          <Titulo etiqueta="El laboratorio" texto="Las herramientas para crear conceptos, campañas y pruebas están dentro de la academia. Cada lección abre la herramienta que toca.">
+          <Titulo etiqueta="El laboratorio" texto="Las herramientas para crear conceptos, campañas y pruebas están dentro de la academia. Cada video abre la herramienta que toca.">
             Se aprende haciendo, y todo se conecta
           </Titulo>
         </div>

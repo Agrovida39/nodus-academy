@@ -105,10 +105,10 @@ export default function PanelAdmin() {
               return (
                 <li key={c.slug}>
                   <button onClick={() => setEditando(c.slug)} className="flex w-full items-center gap-4 rounded-2xl border border-white/10 bg-noche-800 p-4 text-left hover:border-cian/50">
-                    <Icono nombre={c.icono} />
+                    <Image src={`/cursos/${c.slug}.webp`} alt="" width={96} height={64} className="h-[54px] w-24 shrink-0 rounded-lg object-cover" />
                     <div className="min-w-0 flex-1">
                       <p className="font-extrabold leading-snug">{c.titulo}</p>
-                      <p className="mt-0.5 text-xs text-white/60">{c.modulos.length} módulos · {leccionesCurso(c)} lecciones · {pesos(precioCurso(c))}</p>
+                      <p className="mt-0.5 text-xs text-white/60">{c.modulos.length} módulos · {leccionesCurso(c)} videos · {pesos(precioCurso(c))}</p>
                     </div>
                     <span className={`shrink-0 rounded-full border px-3 py-1 text-xs font-bold ${borrador ? "border-amber-300/40 bg-amber-300/10 text-amber-300" : "border-emerald-300/40 bg-emerald-300/10 text-emerald-300"}`}>
                       {borrador ? "Borrador" : "Publicado"}
@@ -126,7 +126,10 @@ export default function PanelAdmin() {
           <button onClick={() => setEditando(null)} className="text-sm font-bold text-cian">← Volver a los cursos</button>
           <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-4">
-              <Icono nombre={curso.icono} tam={72} />
+              <div className="shrink-0 text-center">
+                <Image src={`/cursos/${curso.slug}.webp`} alt="" width={160} height={90} className="h-[68px] w-[120px] rounded-lg object-cover" />
+                <button className="mt-1 text-[11px] font-bold text-cian">Cambiar miniatura</button>
+              </div>
               <div>
                 <p className="text-xs font-bold uppercase tracking-widest text-white/55">{curso.ruta}</p>
                 <h2 className="text-2xl font-black leading-tight">{curso.titulo}</h2>
@@ -160,7 +163,7 @@ export default function PanelAdmin() {
                     const listo = l < m.lecciones - 1 || subidos.includes(id);
                     return (
                       <li key={id} className="flex items-center gap-3 rounded-xl bg-white/5 px-3 py-2.5 text-sm">
-                        <span className="flex-1 font-semibold">Lección {l + 1}</span>
+                        <span className="flex-1 font-semibold">Video {l + 1}</span>
                         {i === 0 && l === 0 && <span className="rounded-full bg-cian/15 px-2.5 py-0.5 text-[11px] font-bold text-cian">Vista previa</span>}
                         {listo ? (
                           <span className="text-xs font-bold text-emerald-300">Video cargado ✓</span>
@@ -173,7 +176,7 @@ export default function PanelAdmin() {
                     );
                   })}
                 </ul>
-                <button className="mt-3 text-sm font-bold text-white/60">+ Agregar lección</button>
+                <button className="mt-3 text-sm font-bold text-white/60">+ Agregar video</button>
               </li>
             ))}
             {curso.kit && (

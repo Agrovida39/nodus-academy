@@ -2,7 +2,8 @@
 
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import { CURSOS, INGRESO_MINIMO, RECARGAS, RUTAS, type Curso, leccionesCurso, pesos, precioCurso } from "@/lib/academia";
+import { CURSOS, INGRESO_MINIMO, RECARGAS, RUTAS, type Curso, duracion, duracionCurso, leccionesCurso, pesos, precioCurso } from "@/lib/academia";
+import { Miniatura, TarjetaCurso } from "../portada";
 
 type Movimiento = { id: number; tipo: "recarga" | "compra"; detalle: string; valor: number };
 type Estado = {
@@ -147,14 +148,15 @@ export default function PanelEstudiante() {
                     <ul className="grid gap-3 sm:grid-cols-2">
                       {misCursos.map((c) => (
                         <li key={c.slug}>
-                          <button onClick={() => { setAviso(null); setCurso(c.slug); }} className="flex w-full items-center gap-4 rounded-2xl border border-white/10 bg-noche-800 p-4 text-left hover:border-cian/50">
-                            <Icono nombre={c.icono} />
+                          <button onClick={() => { setAviso(null); setCurso(c.slug); }} className="flex w-full items-start gap-3 text-left">
+                            <Miniatura curso={c} className="w-2/5 shrink-0" sizes="200px" />
                             <div className="min-w-0 flex-1">
                               <p className="font-extrabold leading-snug">{c.titulo}</p>
                               <p className="mt-1 text-xs text-white/65">{pagadoDe(e, c)} de {c.modulos.length} módulos desbloqueados</p>
                               <div className="mt-2 h-2 rounded-full bg-white/10">
                                 <div className="fondo-marca h-2 rounded-full" style={{ width: `${(pagadoDe(e, c) / c.modulos.length) * 100}%` }} />
                               </div>
+                              <p className="mt-2 text-sm font-extrabold text-cian">Continuar →</p>
                             </div>
                           </button>
                         </li>
@@ -168,18 +170,14 @@ export default function PanelEstudiante() {
                 RUTAS.map((ruta) => (
                   <section key={ruta} className="mt-6">
                     <h2 className="text-xs font-bold uppercase tracking-[.18em] text-white/60">{ruta}</h2>
-                    <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <ul className="mt-3 grid gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
                       {CURSOS.filter((c) => c.ruta === ruta).map((c) => (
                         <li key={c.slug}>
-                          <button onClick={() => { setAviso(null); setCurso(c.slug); }} className="flex w-full items-center gap-4 rounded-2xl border border-white/10 bg-noche-800 p-4 text-left hover:border-cian/50">
-                            <Icono nombre={c.icono} />
-                            <div className="min-w-0 flex-1">
-                              <p className="font-extrabold leading-snug">{c.titulo}</p>
-                              <p className="mt-1 text-xs text-white/65">{c.modulos.length} módulos · {leccionesCurso(c)} lecciones{c.kit ? " · con kit" : ""}</p>
-                              <p className="mt-1.5 font-black text-cian">
-                                {cursoCompleto(e, c) ? "Curso desbloqueado" : pagadoDe(e, c) > 0 ? `Te falta ${pesos(faltaCurso(e, c))}` : pesos(precioCurso(c))}
-                              </p>
-                            </div>
+                          <button onClick={() => { setAviso(null); setCurso(c.slug); }} className="group block h-full w-full">
+                            <TarjetaCurso
+                              curso={c}
+                              pie={cursoCompleto(e, c) ? <span className="text-emerald-300">Desbloqueado ✓</span> : pagadoDe(e, c) > 0 ? `Te falta ${pesos(faltaCurso(e, c))}` : pesos(precioCurso(c))}
+                            />
                           </button>
                         </li>
                       ))}
@@ -322,18 +320,35 @@ function DetalleCurso({ c, e, volver, comprar }: { c: Curso; e: Estado; volver: 
   const kitPendiente = !!c.kit && !e.kits.includes(c.slug);
   const falta = faltaCurso(e, c);
   const empezado = pagados.length > 0 || (!!c.kit && !kitPendiente);
-  const [abierta, setAbierta] = useState<string | null>(null);
+  const [viendo, setViendo] = useState<string | null>(null);
+  const ver = (id: string) => {
+    setViendo(id);
+    document.getElementById("reproductor")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   return (
     <section className="mt-5">
       <button onClick={volver} className="text-sm font-bold text-cian">← Volver a los cursos</button>
-      <div className="mt-4 flex items-center gap-4">
-        <Icono nombre={c.icono} tam={88} />
-        <div>
-          <p className="text-xs font-bold uppercase tracking-widest text-white/55">{c.ruta}</p>
-          <h1 className="text-2xl font-black leading-tight sm:text-3xl">{c.titulo}</h1>
-          <p className="mt-1 text-sm text-white/75">{c.resumen}</p>
-        </div>
+      <div id="reproductor" className="mx-auto mt-4 max-w-3xl scroll-mt-4">
+        <Miniatura curso={c} sizes="(min-width: 768px) 768px, 100vw" prioridad>
+          {viendo ? (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/85 px-4 text-center">
+              <p className="text-sm font-bold text-white">Módulo {Number(viendo.split("-")[0]) + 1} · Video {Number(viendo.split("-")[1]) + 1}</p>
+              <p className="text-xs text-white/60">Aquí se reproduce el video</p>
+            </div>
+          ) : (
+            <button onClick={() => ver("0-0")} aria-label="Ver el video de muestra" className="absolute inset-0 flex items-center justify-center bg-black/25">
+              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-black/70 pl-1 text-2xl text-white">▶</span>
+              <span className="absolute bottom-2 left-2 rounded bg-black/80 px-2 py-1 text-xs font-bold text-white">Video de muestra gratis</span>
+            </button>
+          )}
+        </Miniatura>
+        <h1 className="mt-3 text-xl font-black leading-tight sm:text-2xl">{c.titulo}</h1>
+        <p className="mt-0.5 font-semibold text-white/80">{c.subtitulo}</p>
+        <p className="mt-1.5 text-sm font-bold text-white/70">
+          {c.ruta} · {c.modulos.length} módulos · {leccionesCurso(c)} videos · {duracionCurso(c)}
+        </p>
+        <p className="mt-2 text-sm text-white/70">{c.resumen}</p>
       </div>
 
       {falta > 0 ? (
@@ -365,7 +380,7 @@ function DetalleCurso({ c, e, volver, comprar }: { c: Curso; e: Estado; volver: 
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-bold text-white/55">Módulo {i + 1}</p>
                   <p className="font-extrabold leading-snug">{m.titulo}</p>
-                  <p className="mt-0.5 text-xs text-white/60">{m.lecciones} lecciones · {m.minutos} min</p>
+                  <p className="mt-0.5 text-xs text-white/60">{m.lecciones} videos · {duracion(m.minutos)}</p>
                 </div>
                 {!abierto && (
                   <button onClick={() => comprar(c, [i], false)} className="w-full shrink-0 rounded-xl border border-cian/50 bg-cian/10 px-3 py-2.5 text-sm font-extrabold text-cian sm:w-auto">
@@ -382,18 +397,18 @@ function DetalleCurso({ c, e, volver, comprar }: { c: Curso; e: Estado; volver: 
                     <li key={id}>
                       <button
                         disabled={!puede}
-                        onClick={() => setAbierta(abierta === id ? null : id)}
-                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm ${puede ? "bg-white/5 font-semibold hover:bg-white/10" : "text-white/40"}`}
+                        onClick={() => ver(id)}
+                        className={`flex w-full items-center gap-3 rounded-xl p-1.5 text-left text-sm ${viendo === id ? "bg-white/15" : puede ? "hover:bg-white/10" : ""}`}
                       >
-                        <span aria-hidden>{puede ? "▶" : "🔒"}</span>
-                        <span className="flex-1">Lección {l + 1}</span>
-                        {muestra && !abierto && <span className="rounded-full bg-cian/15 px-2.5 py-0.5 text-[11px] font-bold text-cian">Vista previa gratis</span>}
+                        <Miniatura curso={c} className={`w-24 shrink-0 !rounded-lg ${puede ? "" : "brightness-50 grayscale"}`} sizes="96px">
+                          <span className="absolute inset-0 flex items-center justify-center bg-black/30 text-sm text-white" aria-hidden>{puede ? "▶" : "🔒"}</span>
+                        </Miniatura>
+                        <span className={`min-w-0 flex-1 ${puede ? "font-semibold" : "text-white/45"}`}>
+                          Video {l + 1}
+                          <span className="block text-xs font-normal text-white/50">{duracion(Math.max(1, Math.round(m.minutos / m.lecciones)))}</span>
+                        </span>
+                        {muestra && !abierto && <span className="rounded bg-white px-2 py-0.5 text-[11px] font-bold text-black">Gratis</span>}
                       </button>
-                      {abierta === id && puede && (
-                        <div className="mt-1.5 flex aspect-video items-center justify-center rounded-xl bg-black text-sm text-white/60">
-                          Aquí se reproduce el video de la lección
-                        </div>
-                      )}
                     </li>
                   );
                 })}
