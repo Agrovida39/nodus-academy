@@ -5,8 +5,9 @@
 /** Empresa de Nodus Academy en INNOVA. Sin este dato el panel sigue en modo demostración. */
 export const CUENTA = process.env.NEXT_PUBLIC_INNOVA_CUENTA ?? "";
 export const SITIO_INNOVA = process.env.NEXT_PUBLIC_INNOVA_SITIO ?? "https://innovaloft.com";
-// Identificador público del proyecto de usuarios de INNOVA (el mismo que usa su página web; no es un secreto).
-const LLAVE_WEB = process.env.NEXT_PUBLIC_FIREBASE_API_KEY ?? "AIzaSyC5Q9-JGX9xS6qCgIHzhtCwI39ZEfUYwyc";
+// Proyecto de usuarios propio de Nodus Academy (Firebase). Esta llave web es pública por diseño: identifica el
+// proyecto, no da permisos. Los usuarios de Nodus no son los de INNOVA.
+const LLAVE_WEB = process.env.NEXT_PUBLIC_FIREBASE_API_KEY ?? "AIzaSyDcBIkuVFs7SGyV4OLrkFC6GAAamF1InRo";
 const GUARDADO = "nodus-sesion";
 
 export type Sesion = { email: string; idToken: string; refreshToken: string; vence: number };
@@ -79,8 +80,8 @@ export async function enviarEnlaceClave(email: string): Promise<void> {
   throw new ErrorApi(ERRORES_INGRESO[codigo] ?? "No pudimos enviar el correo. Revisa tu conexión e intenta de nuevo.", res?.status ?? 0);
 }
 
-// Proyecto de usuarios de INNOVA donde se abre la ventana de Google (dato público, igual que la llave web).
-const DOMINIO_INGRESO = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ?? "gen-lang-client-0937081077.firebaseapp.com";
+// Dominio del proyecto de Nodus donde se abre la ventana de Google (dato público, igual que la llave web).
+const DOMINIO_INGRESO = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ?? "project-658171035605.firebaseapp.com";
 
 const ERRORES_GOOGLE: Record<string, string> = {
   "auth/unauthorized-domain": "Falta autorizar este sitio para entrar con Google. Mientras tanto entra con correo y contraseña.",
@@ -110,7 +111,7 @@ let google: ReturnType<typeof cargarGoogle> | null = null;
 /** Deja lista la ventana de Google antes del clic, para que el navegador no la bloquee. */
 export const prepararGoogle = () => (google ??= cargarGoogle().catch((e) => ((google = null), Promise.reject(e))));
 
-/** Ingreso con la cuenta de Google: el mismo usuario de INNOVA, sin contraseña. */
+/** Ingreso con la cuenta de Google, sin contraseña. La primera vez crea el usuario de Nodus. */
 export async function ingresarConGoogle(): Promise<Sesion> {
   try {
     const { a, proveedor, abrir } = await prepararGoogle();

@@ -1,6 +1,6 @@
 "use client";
 
-// Botón «Entrar con Google» de la academia: abre la ventana de Google con el mismo usuario de INNOVA.
+// Botón «Entrar con Google» de la academia: abre la ventana de Google del proyecto de usuarios de Nodus.
 
 import { useEffect, useState } from "react";
 import { enviarEnlaceClave, ingresarConGoogle, prepararGoogle, type Sesion } from "@/lib/innova";

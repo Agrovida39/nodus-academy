@@ -168,7 +168,7 @@ function Acceso({ entrar }: { entrar: (email: string) => void }) {
           </button>
         </form>
         <CrearClave email={email} fallo={setError} />
-        <p className="mt-4 text-xs text-white/55">Es el mismo usuario con el que entras a INNOVA: con Google o con correo y contraseña.</p>
+        <p className="mt-4 text-xs text-white/55">Lo más rápido es entrar con Google. La contraseña es opcional: se crea con «No tengo contraseña» después de haber entrado una vez.</p>
       </section>
       {DEMO && (
         <a href="/academia/admin?vista=demo" className="mt-4 block rounded-2xl border border-white/15 bg-white/5 px-5 py-4 text-center text-sm font-extrabold text-white hover:bg-white/10">
