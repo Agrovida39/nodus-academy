@@ -4,6 +4,8 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import { CURSOS, INGRESO_MINIMO, RECARGAS, RUTAS, type Curso, duracion, duracionCurso, leccionesCurso, pesos, precioCurso } from "@/lib/academia";
 import { Miniatura, TarjetaCurso } from "../portada";
+import { CUENTA } from "@/lib/innova";
+import PanelReal from "./real";
 
 type Movimiento = { id: number; tipo: "recarga" | "compra"; detalle: string; valor: number };
 type Estado = {
@@ -27,7 +29,12 @@ const cursoCompleto = (e: Estado, c: Curso) => pagadoDe(e, c) === c.modulos.leng
 const faltaCurso = (e: Estado, c: Curso) =>
   c.modulos.reduce((s, m, i) => s + ((e.modulos[c.slug] ?? []).includes(i) ? 0 : m.precio), 0) + (c.kit && !e.kits.includes(c.slug) ? c.kit.precio : 0);
 
+/** Con la cuenta de INNOVA configurada el panel es real (PSE por InnovaPay); sin ella, la demostración de siempre. */
 export default function PanelEstudiante() {
+  return CUENTA ? <PanelReal cuenta={CUENTA} /> : <PanelDemo />;
+}
+
+function PanelDemo() {
   const [e, setE] = useState<Estado>(VACIO);
   const [listo, setListo] = useState(false);
   const [vista, setVista] = useState<"inicio" | "cursos" | "wallet">("inicio");

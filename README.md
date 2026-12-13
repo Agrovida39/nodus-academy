@@ -93,3 +93,22 @@ STRIPE_SECRET_KEY=
 ## 📄 Licencia
 
 Privado - Agrovida39/Innovaloft
+
+## Pagos reales de la academia (PSE por InnovaPay)
+
+El panel del estudiante (`/academia/estudiante`) tiene dos modos:
+
+- **Demostración** (por defecto): datos de ejemplo guardados en el navegador; ningún pago es real.
+- **Real**: el estudiante entra con su usuario de INNOVA, recarga su wallet con PSE (InnovaPay) y desbloquea cursos o
+  módulos con ese saldo. El saldo, los cobros y los videos viven en INNOVA; este sitio solo llama a su API a través de
+  `/api/innova/*` (ver `next.config.js`).
+
+Para pasar a modo real, en Netlify → Site configuration → Environment variables:
+
+| Variable | Valor |
+| --- | --- |
+| `NEXT_PUBLIC_INNOVA_CUENTA` | ID de la empresa de Nodus Academy en INNOVA (la que recibe el dinero). |
+| `INNOVA_API` | Opcional. Por defecto `https://innovaloft.com`. |
+
+Antes de activarlo, en INNOVA deben estar: la empresa con su cuenta InnovaPay certificada, la wallet de la academia
+activada para esa empresa, y los cursos publicados con sus lecciones y precios por módulo.

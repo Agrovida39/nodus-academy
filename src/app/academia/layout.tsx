@@ -13,7 +13,7 @@ export default function AcademiaLayout({ children }: { children: React.ReactNode
   return (
     <div className="min-h-screen bg-noche-900">
       <p className="bg-magenta/90 px-4 py-1.5 text-center text-xs font-bold text-noche-950">
-        Prototipo de la propuesta · precios y datos de ejemplo · ningún pago es real
+        {process.env.NEXT_PUBLIC_INNOVA_CUENTA ? "En Estudiante los pagos son reales (PSE por InnovaPay) · Propuesta y Súper admin muestran datos de ejemplo" : "Prototipo de la propuesta · precios y datos de ejemplo · ningún pago es real"}
       </p>
       <header className="z-30 border-b sm:sticky sm:top-0 border-white/10 bg-noche-950/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
