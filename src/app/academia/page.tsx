@@ -20,6 +20,18 @@ type Tarjeta = {
   videos: number;
   kit: string | null;
   modulos: { titulo: string; videos: number; minutos: number; precio: number | null }[];
+  /** Curso de ejemplo que todavía no está montado: se ve en el catálogo, pero no se puede comprar. */
+  proximo?: boolean;
+};
+
+// Mientras se montan los cursos propios, el catálogo real muestra los de ejemplo como «Próximamente». Se dejan de
+// mostrar solos: el que tenga el mismo título que uno publicado, y todos cuando ya haya este número de cursos reales.
+const EJEMPLOS_HASTA = 6;
+const conEjemplos = (reales: Tarjeta[]): Tarjeta[] => {
+  if (reales.length >= EJEMPLOS_HASTA) return reales;
+  const titulos = new Set(reales.map((r) => r.titulo.trim().toLowerCase()));
+  const ejemplos = deDemo([]).filter((e) => !titulos.has(e.titulo.trim().toLowerCase())).map((e) => ({ ...e, id: `ejemplo-${e.id}`, proximo: true }));
+  return [...reales, ...ejemplos];
 };
 
 const deDemo = (borradores: string[]): Tarjeta[] =>
@@ -53,6 +65,7 @@ function Portada({ t, grande = false }: { t: Tarjeta; grande?: boolean }) {
           <Icono nombre="candado" tam={grande ? 72 : 52} />
         </span>
       </span>
+      {t.proximo && <span className="absolute left-1.5 top-1.5 rounded-full bg-magenta px-2.5 py-1 text-[11px] font-black uppercase tracking-wide text-noche-950">Próximamente</span>}
       {t.minutos > 0 && <span className="absolute bottom-1.5 right-1.5 rounded bg-black/80 px-1.5 py-0.5 text-[11px] font-bold text-white">{duracion(t.minutos)}</span>}
     </div>
   );
@@ -90,7 +103,7 @@ export default function Cursos() {
     }
     api<Catalogo>("academia/catalogo", { publico: true })
       .then((c) => {
-        setCursos(deReal(c));
+        setCursos(conEjemplos(deReal(c)));
         setEntrada(c.wallet.entry);
       })
       .catch((e) => setFalla(e instanceof Error ? e.message : "No pudimos cargar los cursos."));
@@ -126,14 +139,26 @@ export default function Cursos() {
               <p className="font-extrabold text-white">{pesos(entrada)}</p>
             </div>
           )}
-          <p className="mt-3 border-t border-white/10 pt-3 text-base">
-            <Alcanza precio={curso.precio} entrada={entrada} largo />
-          </p>
-          {curso.kit && <p className="mt-2 text-sm text-white/65">Incluye {curso.kit}.</p>}
-          <Link href={`/academia/estudiante?curso=${curso.id}`} className="fondo-marca mt-4 block rounded-xl px-6 py-3.5 text-center text-lg font-extrabold">
-            Entrar y desbloquear
-          </Link>
-          <p className="mt-2 text-center text-xs text-white/55">Recargas por PSE. Lo que te sobre queda en tu wallet para otro curso.</p>
+          {curso.proximo ? (
+            <>
+              <p className="mt-3 border-t border-white/10 pt-3 text-base font-bold text-magenta">Próximamente: este curso todavía se está grabando.</p>
+              <Link href="/#lista" className="fondo-marca mt-4 block rounded-xl px-6 py-3.5 text-center text-lg font-extrabold">
+                Avísame cuando salga
+              </Link>
+              <p className="mt-2 text-center text-xs text-white/55">El precio puede cambiar cuando se publique.</p>
+            </>
+          ) : (
+            <>
+              <p className="mt-3 border-t border-white/10 pt-3 text-base">
+                <Alcanza precio={curso.precio} entrada={entrada} largo />
+              </p>
+              {curso.kit && <p className="mt-2 text-sm text-white/65">Incluye {curso.kit}.</p>}
+              <Link href={`/academia/estudiante?curso=${curso.id}`} className="fondo-marca mt-4 block rounded-xl px-6 py-3.5 text-center text-lg font-extrabold">
+                Entrar y desbloquear
+              </Link>
+              <p className="mt-2 text-center text-xs text-white/55">Recargas por PSE. Lo que te sobre queda en tu wallet para otro curso.</p>
+            </>
+          )}
         </section>
 
         <h2 className="mt-7 text-lg font-extrabold">Lo que vas a ver</h2>
@@ -220,9 +245,7 @@ export default function Cursos() {
                   {c.modulos.length} {c.modulos.length === 1 ? "módulo" : "módulos"} · {c.videos} videos
                 </p>
                 <p className="mt-auto pt-3 text-xl font-black">{c.precio > 0 ? pesos(c.precio) : "Gratis"}</p>
-                <p className="text-sm">
-                  <Alcanza precio={c.precio} entrada={entrada} />
-                </p>
+                <p className="text-sm">{c.proximo ? <span className="font-bold text-magenta">Próximamente</span> : <Alcanza precio={c.precio} entrada={entrada} />}</p>
               </button>
             </li>
           ))}
