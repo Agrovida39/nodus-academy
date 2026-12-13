@@ -29,6 +29,11 @@ export function VideosCortos() {
   const [abierto, setAbierto] = useState<Video | null>(null);
   const dialogo = useRef<HTMLDialogElement>(null);
 
+  const cerrar = () => {
+    dialogo.current?.close();
+    setAbierto(null);
+  };
+
   useEffect(() => {
     const d = dialogo.current;
     if (!d) return;
@@ -68,11 +73,19 @@ export function VideosCortos() {
       <dialog
         ref={dialogo}
         onClose={() => setAbierto(null)}
-        onClick={(e) => e.target === dialogo.current && setAbierto(null)}
-        className="w-[min(92vw,400px)] overflow-visible rounded-3xl bg-transparent p-0 backdrop:bg-noche-950/85 backdrop:backdrop-blur-sm"
+        onClick={(e) => e.target === dialogo.current && cerrar()}
+        className="m-auto w-[min(92vw,400px)] overflow-visible rounded-3xl bg-transparent p-0 backdrop:bg-noche-950/85 backdrop:backdrop-blur-sm"
       >
         {abierto && (
-          <div className="overflow-hidden rounded-3xl border border-white/15 bg-noche-900">
+          <div className="relative overflow-hidden rounded-3xl border border-white/15 bg-noche-900">
+            <button
+              type="button"
+              onClick={cerrar}
+              aria-label="Cerrar video"
+              className="absolute right-3 top-3 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-noche-950/80 text-2xl leading-none text-white shadow-lg backdrop-blur"
+            >
+              ×
+            </button>
             <video
               key={abierto.id}
               src={abierto.src ?? `/videos/${abierto.id}.mp4`}
@@ -80,7 +93,7 @@ export function VideosCortos() {
               controls
               autoPlay
               playsInline
-              className="aspect-[9/16] max-h-[78vh] w-full bg-black"
+              className="aspect-[9/16] max-h-[62vh] w-full bg-black supports-[height:1dvh]:max-h-[66dvh]"
             />
             <div className="flex items-center justify-between gap-3 p-4">
               <p className="font-bold text-white">
@@ -89,7 +102,7 @@ export function VideosCortos() {
               </p>
               <button
                 type="button"
-                onClick={() => setAbierto(null)}
+                onClick={cerrar}
                 className="rounded-lg border border-white/20 px-3 py-1.5 text-sm font-semibold text-white hover:bg-white/10"
               >
                 Cerrar
