@@ -12,6 +12,9 @@ import { HERRAMIENTAS_ESTUDIO, MOLDE, PROYECTOS, presupuesto, usarEstudio, verPr
 import { usar } from "./mcp.ts";
 import { ErrorAcademia } from "./reglas.ts";
 
+/** La llave sin espacios ni saltos de línea (a veces quedan al pegarla en Netlify). */
+export const llaveOpenAI = () => (process.env.OPENAI_API_KEY || "").replace(/\s+/g, "").replace(/^["']|["']$/g, "");
+
 export const MODELO = () => process.env.OPENAI_MODEL_NODUS || "gpt-5.6-sol";
 export const MODELO_RESPALDO = () => process.env.OPENAI_MODEL || "gpt-5.5";
 const HISTORIAL = 40;
@@ -157,7 +160,7 @@ export type Evento = { t: "text"; v: string } | { t: "tool"; name: string } | { 
 const errorModelo = (e: unknown) => e instanceof OpenAI.APIError && (e.status === 404 || (e.status === 400 && /model/i.test(e.message)));
 
 /** Corre una vuelta del modelo, manda los eventos y guarda lo que respondió. */
-export async function vuelta(db: Firestore, p: string, conversacion: ChatCompletionMessageParam[], quien: { uid: string; nombre: string }, enviar: (e: Evento) => void, senal?: AbortSignal, cliente = new OpenAI({ timeout: 55_000, maxRetries: 1 })) {
+export async function vuelta(db: Firestore, p: string, conversacion: ChatCompletionMessageParam[], quien: { uid: string; nombre: string }, enviar: (e: Evento) => void, senal?: AbortSignal, cliente = new OpenAI({ apiKey: llaveOpenAI(), timeout: 55_000, maxRetries: 1 })) {
   const sistema = await instrucciones(db, p, quien.nombre);
   const pedir = (modelo: string) =>
     cliente.chat.completions.create(

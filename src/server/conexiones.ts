@@ -3,6 +3,7 @@
 import type { Firestore } from "firebase-admin/firestore";
 import { bunnyConectado, videosBunny } from "./bunny.ts";
 import { revisarFabrica } from "./fabrica.ts";
+import { llaveOpenAI } from "./ia.ts";
 
 export type Conexion = { id: string; nombre: string; para: string; variable: string; estado: "ok" | "falta" | "error"; detalle: string };
 
@@ -10,12 +11,14 @@ const pedir = (url: string, headers: Record<string, string>) => fetch(url, { hea
 
 async function openai(): Promise<Conexion> {
   const base = { id: "openai", nombre: "OpenAI", para: "El cerebro de Nodus IA (la misma llave de INNOVA)", variable: "OPENAI_API_KEY" };
-  const llave = process.env.OPENAI_API_KEY;
+  const llave = llaveOpenAI();
   if (!llave) return { ...base, estado: "falta", detalle: "Falta OPENAI_API_KEY en Netlify." };
   const modelo = process.env.OPENAI_MODEL_NODUS || "gpt-5.6-sol";
   const r = await pedir(`https://api.openai.com/v1/models/${encodeURIComponent(modelo)}`, { authorization: `Bearer ${llave}` }).catch(() => null);
   if (!r) return { ...base, estado: "error", detalle: "OpenAI no respondió." };
-  if (r.status === 401) return { ...base, estado: "error", detalle: "La llave no es válida." };
+  if (r.status === 401) return { ...base, estado: "error", detalle: "OpenAI dice que la llave no es válida: revisa que sea la llave completa (sk-…) y que no esté revocada." };
+  // Una llave restringida puede no tener permiso de leer modelos y aun así servir para el chat.
+  if (r.status === 403) return { ...base, estado: "ok", detalle: "La llave está restringida (no puede leer la lista de modelos); se prueba al usar el chat." };
   if (r.status === 404) return { ...base, estado: "ok", detalle: `La llave sirve, pero el modelo ${modelo} no está: se usa ${process.env.OPENAI_MODEL || "gpt-5.5"}.` };
   return r.ok ? { ...base, estado: "ok", detalle: `Modelo ${modelo}.` } : { ...base, estado: "error", detalle: `OpenAI respondió ${r.status}.` };
 }

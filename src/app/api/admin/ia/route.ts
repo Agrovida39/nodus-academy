@@ -1,6 +1,6 @@
 import { base } from "@/server/base.ts";
 import { responder } from "@/server/http.ts";
-import { leerMensajes, limpiarAdjuntos, mensajeError, prepararTurno, vuelta, type Evento } from "@/server/ia.ts";
+import { leerMensajes, llaveOpenAI, limpiarAdjuntos, mensajeError, prepararTurno, vuelta, type Evento } from "@/server/ia.ts";
 import { asegurarGeneral, crearProyecto, GENERAL, listarProyectos, verProyecto } from "@/server/estudio.ts";
 import { ErrorAcademia } from "@/server/reglas.ts";
 import { exigirAdmin } from "@/server/sesion.ts";
@@ -20,7 +20,7 @@ export const GET = (req: Request) =>
     await asegurarGeneral(db);
     const p = idProyecto(new URL(req.url).searchParams.get("proyecto"));
     const [proyectos, proyecto, mensajes] = await Promise.all([listarProyectos(db), verProyecto(db, p), leerMensajes(db, p, 80)]);
-    return { proyectos, proyecto, mensajes, conIa: Boolean(process.env.OPENAI_API_KEY) };
+    return { proyectos, proyecto, mensajes, conIa: Boolean(llaveOpenAI()) };
   }, {}, { detalle: true });
 
 // POST { proyecto, texto?, adjuntos? } → una vuelta del modelo en NDJSON. { accion: "crear_proyecto", titulo } crea uno.
@@ -38,7 +38,7 @@ export async function POST(req: Request) {
     });
   }
   if (b.accion === "crear_proyecto") return responder(() => crearProyecto(base(), b.titulo, b.contexto), {}, { detalle: true });
-  if (!process.env.OPENAI_API_KEY) return Response.json({ error: "Nodus IA todavía no está activada: falta OPENAI_API_KEY en Netlify." }, { status: 503 });
+  if (!llaveOpenAI()) return Response.json({ error: "Nodus IA todavía no está activada: falta OPENAI_API_KEY en Netlify." }, { status: 503 });
   const db = base();
   const p = idProyecto(b.proyecto);
   let conversacion;
