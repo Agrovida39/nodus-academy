@@ -12,7 +12,7 @@ export const GET = (req: Request) =>
   responder(async () => {
     await exigirAdmin(req);
     return { cursos: await cursosAdmin(base()) };
-  });
+  }, {}, { detalle: true });
 
 export const POST = (req: Request) =>
   responder(async () => {
@@ -21,4 +21,4 @@ export const POST = (req: Request) =>
     if (b.accion === "guardar") return guardarCurso(base(), typeof b.id === "string" && b.id ? b.id : null, b.curso);
     if (b.accion === "estado" && typeof b.id === "string" && (b.estado === "publicado" || b.estado === "borrador")) return cambiarEstado(base(), b.id, b.estado);
     throw new ErrorAcademia("Acción inválida.");
-  });
+  }, {}, { detalle: true });

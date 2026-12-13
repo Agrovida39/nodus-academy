@@ -85,18 +85,18 @@ export default function PanelAdminReal({ admin, cerrar }: { admin: string; cerra
   const [resumen, setResumen] = useState<Resumen | null>(null);
   const [cursos, setCursos] = useState<CursoAdmin[] | null>(null);
   const [form, setForm] = useState<Form | null>(null);
-  const [falla, setFalla] = useState<{ texto: string; sinPermiso?: boolean } | null>(null);
+  const [falla, setFalla] = useState<{ texto: string; sinPermiso?: boolean; detalle?: string } | null>(null);
 
+  // El resumen y los cursos se cargan por separado: si uno falla, el otro igual se puede usar.
   const cargar = useCallback(async () => {
-    try {
-      const [r, c] = await Promise.all([api<Resumen>("admin/resumen"), api<{ cursos: CursoAdmin[] }>("admin/cursos")]);
-      setResumen(r);
-      setCursos(c.cursos);
-      setFalla(null);
-    } catch (e) {
-      if (e instanceof ErrorApi && e.estado === 401) return cerrar();
-      setFalla({ texto: mensaje(e), sinPermiso: e instanceof ErrorApi && e.estado === 403 });
-    }
+    const [r, c] = await Promise.allSettled([api<Resumen>("admin/resumen"), api<{ cursos: CursoAdmin[] }>("admin/cursos")]);
+    if (r.status === "fulfilled") setResumen(r.value);
+    if (c.status === "fulfilled") setCursos(c.value.cursos);
+    const e = r.status === "rejected" ? r.reason : c.status === "rejected" ? c.reason : null;
+    if (!e) return setFalla(null);
+    if (e instanceof ErrorApi && e.estado === 401) return cerrar();
+    const detalle = e instanceof ErrorApi && typeof e.datos.detalle === "string" ? `${r.status === "rejected" ? "Resumen" : "Cursos"}: ${e.datos.detalle}` : undefined;
+    setFalla({ texto: mensaje(e), sinPermiso: e instanceof ErrorApi && e.estado === 403, detalle });
   }, [cerrar]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- los datos llegan del servidor
@@ -129,6 +129,7 @@ export default function PanelAdminReal({ admin, cerrar }: { admin: string; cerra
               Reintentar
             </button>
           )}
+          {falla.detalle && <span className="mt-2 block break-words font-mono text-xs font-normal text-rose-100/80">Detalle técnico: {falla.detalle}</span>}
         </p>
       )}
 
@@ -149,7 +150,7 @@ export default function PanelAdminReal({ admin, cerrar }: { admin: string; cerra
         </div>
       )}
 
-      {!falla && !resumen && <p className="mt-8 text-white/60">Cargando…</p>}
+      {!falla && !resumen && !cursos && <p className="mt-8 text-white/60">Cargando…</p>}
 
       {tab === "Resumen" && resumen && (
         <section className="mt-6">

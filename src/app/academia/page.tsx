@@ -196,7 +196,12 @@ export default function Cursos() {
       {!cursos ? (
         !falla && <p className="mt-8 text-white/70">Cargando los cursos…</p>
       ) : visibles.length === 0 ? (
-        <p className="mt-8 rounded-2xl border border-dashed border-white/25 p-8 text-center text-white/75">Pronto vas a ver aquí los cursos publicados.</p>
+        <div className="mt-8 rounded-2xl border border-dashed border-white/25 p-8 text-center text-white/75">
+          <p>Pronto vas a ver aquí los cursos publicados.</p>
+          <a href="/academia/estudiante" className="mt-4 inline-block rounded-xl bg-white px-5 py-3 font-bold text-noche-900 hover:bg-white/90">
+            Ingresar o crear mi usuario
+          </a>
+        </div>
       ) : (
         <ul className="mt-6 grid gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
           {visibles.map((c) => (

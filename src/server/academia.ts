@@ -7,7 +7,7 @@
 //   cobros/{referencia}              cada recarga pedida        matriculas/{curso}_{uid}     lo que tiene desbloqueado
 //   ventas/{id}                      cada compra (para métricas y reparto con aliados)       config/wallet
 import { randomBytes } from "node:crypto";
-import { AggregateField, FieldValue, type DocumentData, type Firestore } from "firebase-admin/firestore";
+import { AggregateField, FieldValue, type DocumentData, type Firestore, type Query } from "firebase-admin/firestore";
 import type { Aula, Catalogo, CobroCreado, CursoReal, EstadoPago, Leccion, MiCurso, MovimientoReal, WalletReal } from "../lib/nodus.ts";
 import type { Pasarela } from "./innovapay.ts";
 import { accesoDe, aConfig, errorRecarga, ErrorAcademia, faltaParaPublicar, incrustar, limpiarCurso, ofertas, pesos, planCompra, precioCompleto, puedeVer, SIN_ACCESO, type ConfigWallet, type CursoGuardado, type LeccionBase } from "./reglas.ts";
@@ -263,27 +263,42 @@ export async function cambiarEstado(db: Firestore, id: string, estado: "publicad
 }
 
 /** Números del súper admin, calculados sobre la base real. */
+/**
+ * Cuenta los documentos y suma campos de una consulta. Primero con las consultas de agregación de Firestore (no leen
+ * los documentos); si la base no las acepta, lee solo esos campos y suma aquí, para que el panel no se caiga.
+ */
+async function totales(q: Query, campos: string[] = []): Promise<{ n: number; sumas: Record<string, number> }> {
+  try {
+    // Una agregación con sumas solo cuenta los documentos que tienen todos esos campos: el número va aparte.
+    const [c, s] = await Promise.all([q.count().get(), campos.length ? q.aggregate(Object.fromEntries(campos.map((k) => [k, AggregateField.sum(k)]))).get() : null]);
+    const datos = (s?.data() ?? {}) as Record<string, unknown>;
+    return { n: c.data().count, sumas: Object.fromEntries(campos.map((k) => [k, num(datos[k])])) };
+  } catch (e) {
+    console.warn("[academia] agregación no disponible, se suma leyendo los documentos:", (e as Error)?.message);
+    const snap = await (campos.length ? q.select(...campos) : q.select()).get();
+    const sumas = Object.fromEntries(campos.map((k) => [k, snap.docs.reduce((t, d) => t + num(d.get(k)), 0)]));
+    return { n: snap.size, sumas };
+  }
+}
+
+/** Números del súper admin, calculados sobre la base real. */
 export async function resumenAdmin(db: Firestore) {
-  const suma = (campo: string) => ({ n: AggregateField.count(), total: AggregateField.sum(campo) });
-  // Ojo: una consulta con varias sumas solo cuenta los documentos que tienen todos esos campos; por eso el número
-  // de wallets se cuenta aparte (una wallet que todavía no recibe saldo no tiene el campo «saldo»).
-  const [wallets, saldos, recargas, enProceso, ventas, cursos, matriculas, ultimas] = await Promise.all([
-    db.collection("wallets").count().get(),
-    db.collection("wallets").aggregate({ saldo: AggregateField.sum("saldo") }).get(),
-    db.collection("cobros").where("estado", "==", "pagado").aggregate(suma("valor")).get(),
-    db.collection("cobros").where("estado", "==", "pendiente").count().get(),
-    db.collection("ventas").aggregate({ n: AggregateField.count(), total: AggregateField.sum("valor"), aliados: AggregateField.sum("parteAliado") }).get(),
-    db.collection("cursos").where("estado", "==", "publicado").count().get(),
-    db.collection("matriculas").count().get(),
+  const [wallets, recargas, enProceso, ventas, cursos, matriculas, ultimas] = await Promise.all([
+    totales(db.collection("wallets"), ["saldo"]),
+    totales(db.collection("cobros").where("estado", "==", "pagado"), ["valor"]),
+    totales(db.collection("cobros").where("estado", "==", "pendiente")),
+    totales(db.collection("ventas"), ["valor", "parteAliado"]),
+    totales(db.collection("cursos").where("estado", "==", "publicado")),
+    totales(db.collection("matriculas")),
     db.collection("cobros").orderBy("creadoMs", "desc").limit(10).get(),
   ]);
   return {
-    wallets: wallets.data().count,
-    saldoEnWallets: num(saldos.data().saldo),
-    recargas: { n: recargas.data().n, total: num(recargas.data().total), enProceso: enProceso.data().count },
-    ventas: { n: ventas.data().n, total: num(ventas.data().total), paraAliados: num(ventas.data().aliados) },
-    cursosPublicados: cursos.data().count,
-    matriculas: matriculas.data().count,
+    wallets: wallets.n,
+    saldoEnWallets: wallets.sumas.saldo,
+    recargas: { n: recargas.n, total: recargas.sumas.valor, enProceso: enProceso.n },
+    ventas: { n: ventas.n, total: ventas.sumas.valor, paraAliados: ventas.sumas.parteAliado },
+    cursosPublicados: cursos.n,
+    matriculas: matriculas.n,
     ultimosCobros: ultimas.docs.map((d) => ({ ref: d.id, email: texto(d.data().email), valor: num(d.data().valor), estado: texto(d.data().estado), creadoMs: num(d.data().creadoMs) })),
   };
 }

@@ -2,15 +2,22 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-
-const TABS = [
-  { href: "/academia", texto: "Cursos" },
-  { href: "/academia/estudiante", texto: "Mi panel" },
-  { href: "/academia/admin", texto: "Súper admin" },
-];
+import { useEffect, useState } from "react";
+import { leerSesion } from "@/lib/nodus";
 
 export function NavAcademia() {
   const ruta = usePathname();
+  // Quien todavía no ha entrado ve «Ingresar»; con la sesión abierta, «Mi panel».
+  const [conSesion, setConSesion] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- la sesión vive en el navegador
+    setConSesion(Boolean(leerSesion()));
+  }, [ruta]);
+  const TABS = [
+    { href: "/academia", texto: "Cursos" },
+    { href: "/academia/estudiante", texto: conSesion ? "Mi panel" : "Ingresar" },
+    { href: "/academia/admin", texto: "Súper admin" },
+  ];
   return (
     <nav aria-label="Secciones de la academia" className="flex gap-1.5 overflow-x-auto pb-1">
       {TABS.map((t) => {

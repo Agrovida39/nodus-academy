@@ -10,4 +10,4 @@ export const GET = (req: Request) =>
   responder(async () => {
     await exigirAdmin(req);
     return resumenAdmin(base());
-  });
+  }, {}, { detalle: true });

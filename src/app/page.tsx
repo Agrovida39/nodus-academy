@@ -97,10 +97,11 @@ export default function Home() {
           <a href="#inicio" className="rounded-xl bg-white px-4 py-2 shadow-lg shadow-black/30">
             <Image src="/brand/nodus-academy-ia.webp" alt="Nodus Academy IA" width={900} height={300} priority className="h-9 w-auto sm:h-11" />
           </a>
-          <nav className="hidden items-center gap-8 text-sm font-semibold text-white/85 md:flex">
-            <a href="#academia" className="hover:text-white">La academia</a>
-            <a href="#casos" className="hover:text-white">Casos de éxito</a>
-            <a href="#lista" className="fondo-marca rounded-full px-5 py-2.5 text-white hover:brightness-110">Lista de espera</a>
+          <nav className="flex items-center gap-3 text-sm font-semibold text-white/85 md:gap-8">
+            <a href="#academia" className="hidden hover:text-white md:inline">La academia</a>
+            <a href="#casos" className="hidden hover:text-white md:inline">Casos de éxito</a>
+            <a href="/academia" className="hidden hover:text-white md:inline">Cursos</a>
+            <a href="/academia/estudiante" className="fondo-marca rounded-full px-5 py-2.5 text-white hover:brightness-110">Ingresar</a>
           </nav>
         </div>
       </header>
@@ -121,9 +122,15 @@ export default function Home() {
               plataformas. Sin humo: lo que funciona, cómo se monta y cuánto cuesta.
             </p>
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
-              <a href="#lista" className="fondo-marca rounded-xl px-7 py-4 text-center font-bold text-white shadow-lg shadow-azul/40 hover:brightness-110">
-                Quiero entrar a la lista de espera
-              </a>
+              {process.env.NEXT_PUBLIC_ACADEMIA_REAL === "1" ? (
+                <a href="/academia" className="fondo-marca rounded-xl px-7 py-4 text-center font-bold text-white shadow-lg shadow-azul/40 hover:brightness-110">
+                  Ver los cursos
+                </a>
+              ) : (
+                <a href="#lista" className="fondo-marca rounded-xl px-7 py-4 text-center font-bold text-white shadow-lg shadow-azul/40 hover:brightness-110">
+                  Quiero entrar a la lista de espera
+                </a>
+              )}
               <a href="#casos" className="rounded-xl border border-white/30 bg-white/5 px-7 py-4 text-center font-bold text-white backdrop-blur hover:bg-white/10">
                 Ver casos de éxito
               </a>
