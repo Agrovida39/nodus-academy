@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import { CURSOS, INGRESO_MINIMO, RECARGAS, RUTAS, type Curso, duracion, duracionCurso, leccionesCurso, pesos, precioCurso } from "@/lib/academia";
 import { Miniatura, TarjetaCurso } from "../portada";
+import { leerBorradores } from "@/lib/academia-demo";
 import { CUENTA } from "@/lib/innova";
 import PanelReal from "./real";
 
@@ -39,6 +40,7 @@ function PanelDemo() {
   const [listo, setListo] = useState(false);
   const [vista, setVista] = useState<"inicio" | "cursos" | "wallet">("inicio");
   const [curso, setCurso] = useState<string | null>(null);
+  const [borradores, setBorradores] = useState<string[]>([]);
   const [recarga, setRecarga] = useState<number | null>(null);
   const [aviso, setAviso] = useState<{ texto: string; malo?: boolean } | null>(null);
   const [falta, setFalta] = useState(0);
@@ -48,6 +50,11 @@ function PanelDemo() {
       const guardado = localStorage.getItem(LLAVE);
       if (guardado) setE(JSON.parse(guardado));
     } catch {}
+    // Viene del catálogo con un curso elegido: se abre de una. Los cursos en borrador (súper admin) no se muestran.
+    const pedido = new URLSearchParams(window.location.search).get("curso");
+    const ocultos = leerBorradores();
+    setBorradores(ocultos);
+    if (pedido && CURSOS.some((c) => c.slug === pedido) && !ocultos.includes(pedido)) setCurso(pedido);
     setListo(true);
   }, []);
   useEffect(() => {
@@ -174,11 +181,11 @@ function PanelDemo() {
               )}
 
               {vista === "cursos" &&
-                RUTAS.map((ruta) => (
+                RUTAS.filter((ruta) => CURSOS.some((c) => c.ruta === ruta && !borradores.includes(c.slug))).map((ruta) => (
                   <section key={ruta} className="mt-6">
                     <h2 className="text-xs font-bold uppercase tracking-[.18em] text-white/60">{ruta}</h2>
                     <ul className="mt-3 grid gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
-                      {CURSOS.filter((c) => c.ruta === ruta).map((c) => (
+                      {CURSOS.filter((c) => c.ruta === ruta && !borradores.includes(c.slug)).map((c) => (
                         <li key={c.slug}>
                           <button onClick={() => { setAviso(null); setCurso(c.slug); }} className="group block h-full w-full">
                             <TarjetaCurso

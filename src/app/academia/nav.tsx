@@ -4,15 +4,15 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const TABS = [
-  { href: "/academia", texto: "Propuesta" },
-  { href: "/academia/estudiante", texto: "Estudiante" },
+  { href: "/academia", texto: "Cursos" },
+  { href: "/academia/estudiante", texto: "Mi panel" },
   { href: "/academia/admin", texto: "Súper admin" },
 ];
 
 export function NavAcademia() {
   const ruta = usePathname();
   return (
-    <nav aria-label="Secciones de la propuesta" className="flex gap-1.5 overflow-x-auto pb-1">
+    <nav aria-label="Secciones de la academia" className="flex gap-1.5 overflow-x-auto pb-1">
       {TABS.map((t) => {
         const activa = ruta === t.href;
         return (
