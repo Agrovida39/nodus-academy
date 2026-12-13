@@ -91,7 +91,7 @@ export const HERRAMIENTAS: Herramienta[] = [
     title: h.description.split(/[.:]/)[0].slice(0, 60),
     description: `[Estudio de cursos] ${h.description}${h.confirmar ? " Confírmalo con la persona antes de llamarla." : ""}${h.parameters.properties.proyecto ? " Sin «proyecto» se usa el proyecto «general»." : ""}`,
     inputSchema: h.parameters,
-    annotations: ["proyectos", "ver_proyecto", "ver_guion"].includes(h.name) ? lectura : cambia,
+    annotations: ["proyectos", "ver_proyecto", "ver_guion", "ver_nota"].includes(h.name) ? lectura : cambia,
   })),
   { name: "revisar_cobro", title: "Revisar una recarga con InnovaPay", description: "Le pregunta a InnovaPay por una recarga y, si el banco ya la aprobó, acredita el saldo (lo mismo que hace el aviso de InnovaPay).", inputSchema: obj({ referencia: { type: "string", description: "nd-… de la recarga." } }, ["referencia"]), annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
 ];

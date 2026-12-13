@@ -15,7 +15,12 @@ type Proyecto = { id: string; titulo: string; contexto: string; voz: { proveedor
 type Vista = { proyectos: ProyectoLista[]; proyecto: Proyecto; mensajes: Mensaje[]; conIa: boolean };
 type Evento = { t: "text"; v: string } | { t: "tool"; name: string } | { t: "done"; mensaje: { texto: string; llamadas: Llamada[] } } | { t: "error"; message: string };
 type Tarjeta = { llamada: Llamada; resumen: string; costo: string; resto: Llamada[] };
-type Adjunto = { tipo: "imagen" | "pdf"; nombre: string; datos: string };
+type Adjunto = { tipo: "imagen" | "pdf" | "audio"; nombre: string; datos: string };
+const ICONO_ADJUNTO = { imagen: "🖼", pdf: "📄", audio: "🎙" };
+// Por la extensión, cuando el celular no dice el tipo del audio (pasa con las notas .opus de WhatsApp).
+const TIPO_AUDIO: Record<string, string> = { m4a: "audio/mp4", mp3: "audio/mpeg", ogg: "audio/ogg", opus: "audio/ogg", oga: "audio/ogg", webm: "audio/webm", wav: "audio/wav" };
+const MAX_NOTA = 3_000_000;
+const MAX_GRABACION = 8 * 60_000;
 
 const ACCION: Record<string, string> = {
   proyectos: "Revisó los proyectos",
@@ -73,11 +78,18 @@ async function leerArchivo(f: File): Promise<Adjunto> {
     r.onerror = () => mal(new Error("No se pudo leer el archivo."));
     r.readAsDataURL(b);
   });
+  const ext = /\.(\w+)$/.exec(f.name)?.[1]?.toLowerCase() ?? "";
+  if (f.type.startsWith("audio/") || TIPO_AUDIO[ext]) {
+    if (f.size > MAX_NOTA) throw new Error("La nota de voz pesa más de 3 MB: grábala más corta o mándala por enlace.");
+    const tipo = TIPO_AUDIO[ext] ?? f.type;
+    const datos = (await comoUrl(f)).replace(/^data:[^;,]*/, `data:${tipo}`);
+    return { tipo: "audio", nombre: f.name, datos };
+  }
   if (f.type === "application/pdf") {
     if (f.size > 3_000_000) throw new Error("El PDF pesa más de 3 MB.");
     return { tipo: "pdf", nombre: f.name, datos: await comoUrl(f) };
   }
-  if (!f.type.startsWith("image/")) throw new Error("Solo fotos o un PDF.");
+  if (!f.type.startsWith("image/")) throw new Error("Solo fotos, un PDF o una nota de voz.");
   // Las fotos se reducen en el navegador a JPG antes de mandarlas.
   const img = await createImageBitmap(f);
   for (const lado of [1600, 1200, 900]) {
@@ -109,6 +121,8 @@ export function NodusIA() {
   const fin = useRef<HTMLDivElement>(null);
   const archivo = useRef<HTMLInputElement>(null);
   const reconocedor = useRef<Reconocedor | null>(null);
+  const grabadora = useRef<MediaRecorder | null>(null);
+  const [grabando, setGrabando] = useState(0); // segundos grabados (0 = no está grabando)
 
   const cargar = useCallback(async (p: string) => {
     try {
@@ -199,7 +213,8 @@ export function NodusIA() {
   }
 
   async function enviar(texto = entrada) {
-    const t = texto.trim();
+    const conNota = adjuntos.some((a) => a.tipo === "audio");
+    const t = texto.trim() || (conNota ? "Te mando una nota de voz para el guion." : "");
     if (!t || ocupado) return;
     setEntrada("");
     setTarjeta(null);
@@ -243,6 +258,47 @@ export function NodusIA() {
       setError(mensajeDe(e));
     }
     if (archivo.current) archivo.current.value = "";
+  }
+
+  /** Graba una nota de voz en el navegador (hasta 8 minutos) y la deja como adjunto. */
+  async function notaDeVoz() {
+    if (grabadora.current) return grabadora.current.stop();
+    setError(null);
+    let flujo: MediaStream;
+    try {
+      flujo = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      return setError("No pude usar el micrófono: dale permiso en el navegador.");
+    }
+    const tipo = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"].find((x) => MediaRecorder.isTypeSupported(x));
+    const g = new MediaRecorder(flujo, { ...(tipo ? { mimeType: tipo } : {}), audioBitsPerSecond: 32_000 });
+    const partes: Blob[] = [];
+    const inicio = Date.now();
+    const reloj = setInterval(() => {
+      const s = Math.floor((Date.now() - inicio) / 1000);
+      setGrabando(Math.max(1, s));
+      if (Date.now() - inicio >= MAX_GRABACION) g.stop();
+    }, 500);
+    g.ondataavailable = (e) => e.data.size && partes.push(e.data);
+    g.onstop = async () => {
+      clearInterval(reloj);
+      flujo.getTracks().forEach((x) => x.stop());
+      grabadora.current = null;
+      setGrabando(0);
+      const blob = new Blob(partes, { type: g.mimeType || "audio/webm" });
+      if (blob.size < 2000) return setError("La nota quedó vacía: intenta de nuevo.");
+      const ext = blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm";
+      const hora = new Date().toTimeString().slice(0, 5).replace(":", "");
+      try {
+        const nota = await leerArchivo(new File([blob], `nota-de-voz-${hora}.${ext}`, { type: blob.type.split(";")[0] }));
+        setAdjuntos((a) => [...a, nota].slice(0, 3));
+      } catch (e) {
+        setError(mensajeDe(e));
+      }
+    };
+    grabadora.current = g;
+    setGrabando(1);
+    g.start(1000);
   }
 
   function microfono() {
@@ -371,7 +427,7 @@ export function NodusIA() {
               <div className="mb-2 flex flex-wrap gap-2">
                 {adjuntos.map((a, i) => (
                   <span key={i} className="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs text-white/80">
-                    {a.tipo === "pdf" ? "📄" : "🖼"} {a.nombre}
+                    {ICONO_ADJUNTO[a.tipo]} {a.nombre}
                     <button onClick={() => setAdjuntos((x) => x.filter((_, k) => k !== i))} className="ml-2 text-white/50" aria-label="Quitar">
                       ✕
                     </button>
@@ -389,18 +445,27 @@ export function NodusIA() {
                 }
               }}
               rows={2}
-              placeholder="Escribe o dicta lo que quieres hacer con el curso…"
+              placeholder="Escribe, dicta o graba una nota de voz con lo que sabes del tema…"
               className="w-full resize-none rounded-2xl border border-white/15 bg-white/5 px-4 py-3 text-base text-white outline-none placeholder:text-white/35 focus:border-cian"
             />
             <div className="mt-2 flex items-center gap-2">
-              <input ref={archivo} type="file" accept="image/*,application/pdf" multiple hidden onChange={(e) => adjuntar(e.target.files)} />
-              <button onClick={() => archivo.current?.click()} disabled={ocupado || adjuntos.length >= 3} className="grid h-11 w-11 place-items-center rounded-full border border-white/15 text-xl text-white/80 disabled:opacity-40" aria-label="Adjuntar foto o PDF">
+              <input ref={archivo} type="file" accept="image/*,application/pdf,audio/*,.opus,.ogg,.m4a" multiple hidden onChange={(e) => adjuntar(e.target.files)} />
+              <button onClick={() => archivo.current?.click()} disabled={ocupado || adjuntos.length >= 3} className="grid h-11 w-11 place-items-center rounded-full border border-white/15 text-xl text-white/80 disabled:opacity-40" aria-label="Adjuntar foto, PDF o nota de voz">
                 +
               </button>
               <button onClick={microfono} className={`grid h-11 w-11 place-items-center rounded-full border text-lg ${oyendo ? "animate-pulse border-rose-300 bg-rose-300/20" : "border-white/15 text-white/80"}`} aria-label={oyendo ? "Dejar de dictar" : "Dictar"}>
                 🎙
               </button>
-              <button onClick={() => enviar()} disabled={ocupado || !entrada.trim()} className="ml-auto rounded-full bg-cian px-5 py-2.5 text-sm font-bold text-noche-900 disabled:opacity-40">
+              <button
+                onClick={notaDeVoz}
+                disabled={ocupado || (!grabando && adjuntos.length >= 3)}
+                className={`flex h-11 items-center gap-2 rounded-full border px-3 text-sm font-bold disabled:opacity-40 ${grabando ? "border-rose-300 bg-rose-300/20 text-rose-100" : "border-white/15 text-white/80"}`}
+                aria-label={grabando ? "Terminar la nota de voz" : "Grabar una nota de voz"}
+              >
+                <span className={`h-3 w-3 rounded-full bg-rose-400 ${grabando ? "animate-pulse" : ""}`} />
+                {grabando ? `Terminar ${Math.floor(grabando / 60)}:${String(grabando % 60).padStart(2, "0")}` : "Nota de voz"}
+              </button>
+              <button onClick={() => enviar()} disabled={ocupado || Boolean(grabando) || (!entrada.trim() && !adjuntos.some((a) => a.tipo === "audio"))} className="ml-auto rounded-full bg-cian px-5 py-2.5 text-sm font-bold text-noche-900 disabled:opacity-40">
                 {ocupado ? "Trabajando…" : "Preguntar a Nodus IA"}
               </button>
             </div>

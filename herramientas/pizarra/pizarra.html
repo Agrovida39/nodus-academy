@@ -205,6 +205,26 @@ const ESCENAS = {
     return [anim.aparecer(p, 0.15)];
   },
 
+  // Una foto real (la obra, el edificio, el negocio) a pantalla completa, con un acercamiento lento y su pie.
+  // Sin foto, una tarjeta con el pie para que la clase no se caiga.
+  foto(raiz, esc) {
+    if (!esc.imagen) {
+      const caja = el("div", { class: "caja", style: "left:240px; top:130px; width:800px; height:380px; border-radius:30px; background:#fff; border:5px solid var(--cian); box-shadow:0 24px 50px rgba(10,168,199,.15); gap:20px; padding:30px" }, raiz);
+      el("div", { text: (esc.rotulo || "Tip de calle").toUpperCase(), style: "font-size:20px; font-weight:900; letter-spacing:.2em; color:var(--violeta)" }, caja);
+      ajustar(el("div", { class: "mano", text: esc.pie || "", style: "font-size:58px; line-height:1.05" }, caja), 720, 220, 26);
+      return [anim.aparecer(caja, 0.1, 0.4, 20)];
+    }
+    const img = el("img", { src: esc.imagen, style: "position:absolute; inset:0; width:1280px; height:720px; object-fit:cover; transform-origin:50% 45%" }, raiz);
+    el("div", { style: "position:absolute; left:0; right:0; top:0; height:190px; background:linear-gradient(rgba(0,0,0,.5), transparent)" }, raiz);
+    const p = el("div", { class: "pill", text: esc.rotulo || "Tip de calle", style: "left:40px; top:34px; background:var(--cian); font-size:24px" }, raiz);
+    const pie = el("div", { class: "mano", text: esc.pie || "", style: "position:absolute; left:44px; top:84px; max-width:1100px; font-size:46px; line-height:1.05; color:#fff; text-shadow:0 2px 12px rgba(0,0,0,.6)" }, raiz);
+    ajustar(pie, 1100, 110, 24);
+    if (esc.credito) el("div", { text: esc.credito, style: "position:absolute; right:20px; bottom:18px; padding:3px 10px; border-radius:8px; background:rgba(0,0,0,.45); font-size:13px; color:rgba(255,255,255,.85)" }, raiz);
+    // Acercamiento lento (Ken Burns): del 100 % al 108 % en toda la escena.
+    const zoom = (t) => { img.style.transform = `scale(${1 + 0.08 * lim(t / Math.max(esc.dur, 1))})`; };
+    return [zoom, anim.aparecer(p, 0.15), anim.aparecer(pie, 0.35, 0.4, 10)];
+  },
+
   comparar(raiz, esc) {
     const fx = [...titulo(raiz, esc, esc.titulo)];
     const antes = esc.antes || { texto: "" }, despues = esc.despues || [];
@@ -358,7 +378,7 @@ window.cargar = async (datos) => {
   L.icono = (n) => `${datos.iconos}/${hay.size && !hay.has(n) ? "ia" : n || "ia"}.webp`;
   for (const esc of L.escenas) {
     const raiz = el("div", { class: "escena", style: "opacity:0" }, document.getElementById("escenario"));
-    if (esc.tipo !== "clip" && esc.tipo !== "portada") el("img", { class: "marca", src: datos.marca }, raiz);
+    if (esc.tipo !== "clip" && esc.tipo !== "portada" && !(esc.tipo === "foto" && esc.imagen)) el("img", { class: "marca", src: datos.marca }, raiz);
     if (esc.tipo === "portada") el("img", { class: "marca", src: datos.marca, style: "height:44px; top:30px; right:36px" }, raiz);
     const pintor = ESCENAS[esc.tipo] || ESCENAS.clip;
     if (!ESCENAS[esc.tipo]) console.warn("tipo de escena desconocido:", esc.tipo);

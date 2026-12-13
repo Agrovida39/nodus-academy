@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { before, test } from "node:test";
 import { base } from "../src/server/base.ts";
 import { crearProyecto, estimarVoz, GENERAL, limpiarGuion, limpiarPensum, listarProyectos, usarEstudio, verProyecto } from "../src/server/estudio.ts";
-import { leerMensajes, prepararTurno, resolverHerramienta, vuelta } from "../src/server/ia.ts";
+import { leerMensajes, limpiarAdjuntos, prepararTurno, resolverHerramienta, vuelta } from "../src/server/ia.ts";
+import { tipoAudio } from "../src/server/nota.ts";
 import { atender, HERRAMIENTAS } from "../src/server/mcp.ts";
 
 assert.ok(process.env.FIRESTORE_EMULATOR_HOST, "estas pruebas solo corren contra el emulador");
@@ -17,12 +18,14 @@ const PENSUM = {
   ],
 };
 const GUION = [
-  { id: "portada", tipo: "portada", voz: "Hola, esta es la clase uno.", titulo: "Rol y tarea", subtitulo: "Clase 1.1", icono: "ia" },
-  { tipo: "objetivo", voz: "Al terminar vas a poder escribir un buen prompt.", texto: "Escribir un buen prompt", cuando: "Al terminar" },
-  { tipo: "flujo", voz: "Primero el rol, luego la tarea y al final el formato.", titulo: "La fórmula", pasos: [{ texto: "Rol", cuando: "Primero el rol" }, { texto: "Tarea", cuando: "luego la tarea" }, { texto: "Formato", cuando: "el formato" }] },
-  { tipo: "comparar", voz: "Mira la diferencia entre antes y después.", titulo: "Antes y después", antes: { texto: "Hazme un post", cuando: "antes" }, despues: [{ texto: "Eres…", parte: "Rol", cuando: "después" }] },
-  { tipo: "resumen", voz: "En resumen: rol, tarea y formato.", titulo: "Resumen", puntos: [{ texto: "Rol", cuando: "rol" }, { texto: "Tarea", cuando: "tarea" }, { texto: "Formato", cuando: "formato" }] },
-  { tipo: "cierre", voz: "Tu turno: escribe tu primer prompt.", titulo: "Tu turno", texto: "Escribe tu primer prompt", siguiente: "Siguiente clase: contexto", icono: "kit" },
+  { id: "portada", etapa: "gancho", tipo: "portada", voz: "En 6 minutos vas a escribir un prompt que vende.", titulo: "Rol y tarea", subtitulo: "Clase 1.1", icono: "ia" },
+  { etapa: "gancho", tipo: "objetivo", voz: "Al terminar vas a poder escribir un buen prompt.", texto: "Escribir un buen prompt", cuando: "Al terminar" },
+  { etapa: "costo", tipo: "comparar", voz: "Mira la diferencia entre antes y después.", titulo: "Antes y después", antes: { texto: "Hazme un post", cuando: "antes" }, despues: [{ texto: "Eres…", parte: "Rol", cuando: "después" }] },
+  { etapa: "mapa", tipo: "flujo", voz: "Primero el rol, luego la tarea y al final el formato.", titulo: "La fórmula", pasos: [{ texto: "Rol", cuando: "Primero el rol" }, { texto: "Tarea", cuando: "luego la tarea" }, { texto: "Formato", cuando: "el formato" }] },
+  { etapa: "demo", tipo: "chat", voz: "Así se lo escribo a la IA, y esto responde.", titulo: "En vivo", mensajes: [{ de: "tu", texto: "Eres un vendedor…", cuando: "Así se lo escribo" }, { de: "ia", texto: "Claro…", cuando: "esto responde" }] },
+  { etapa: "calle", tipo: "foto", voz: "En nuestra obra de Laureles lo aprendimos así.", archivo: "https://ejemplo.co/obra.jpg", pie: "Obra en Laureles" },
+  { etapa: "accion", tipo: "resumen", voz: "En resumen: rol, tarea y formato.", titulo: "Resumen", puntos: [{ texto: "Rol", cuando: "rol" }, { texto: "Tarea", cuando: "tarea" }, { texto: "Formato", cuando: "formato" }] },
+  { etapa: "accion", tipo: "cierre", voz: "Tu turno: escribe tu primer prompt.", titulo: "Tu turno", texto: "Escribe tu primer prompt", siguiente: "Siguiente clase: contexto", icono: "kit" },
 ];
 
 before(async () => {
@@ -43,13 +46,25 @@ test("guion: el molde completo no deja avisos; lo que falta y las frases que la 
   assert.equal(ok.escenas[1].id, "objetivo", "sin id toma el tipo");
   const malo = limpiarGuion([{ tipo: "flujo", voz: "Uno y dos.", pasos: [{ texto: "x", cuando: "tres" }] }]);
   assert.ok(malo.avisos.some((a) => /empezar con la portada/.test(a)));
-  assert.ok(malo.avisos.some((a) => /objetivo/.test(a)));
-  assert.ok(malo.avisos.some((a) => /ejemplo real/.test(a)));
+  assert.ok(malo.avisos.some((a) => /falta la etapa/.test(a)));
+  assert.ok(malo.avisos.some((a) => /Demo real/.test(a)), "dice qué etapas faltan");
   assert.ok(malo.avisos.some((a) => /no dice «tres»/.test(a)));
   assert.ok(malo.avisos.some((a) => /falta el título/.test(a)), "a cada tipo se le revisan sus campos");
   const clip = limpiarGuion([{ tipo: "clip", voz: "Mira.", rotulo: "Ejemplo", archivo: "mi-clip.mp4" }]);
   assert.ok(clip.avisos.some((a) => /sale como tarjeta/.test(a)), "un clip sin enlace https avisa que sale como tarjeta");
   assert.throws(() => limpiarGuion([{ tipo: "video", voz: "x" }]), /tipo que no existe/);
+  // Etapas: orden, tipo permitido, gancho corto y sin saludo; la bienvenida (con pensum) no las lleva.
+  const cambiado = limpiarGuion([GUION[0], GUION[1], GUION[3], GUION[2], ...GUION.slice(4)]);
+  assert.ok(cambiado.avisos.some((a) => /van en este orden/.test(a)));
+  const tipoMalo = limpiarGuion(GUION.map((e) => (e.etapa === "calle" ? { ...e, tipo: "lista", titulo: "x", lista: [{ texto: "a" }, { texto: "b" }] } : e)));
+  assert.ok(tipoMalo.avisos.some((a) => /etapa «calle» va foto o clip/.test(a)));
+  const saludo = limpiarGuion([{ ...GUION[0], voz: "Hola, bienvenidos al módulo tres. " + "x".repeat(500) }, ...GUION.slice(1)]);
+  assert.ok(saludo.avisos.some((a) => /saludo/.test(a)));
+  assert.ok(saludo.avisos.some((a) => /gancho dura/.test(a)));
+  const fotoSin = limpiarGuion([{ tipo: "foto", voz: "Mira.", pie: "Obra" }]);
+  assert.ok(fotoSin.avisos.some((a) => /foto real sale como tarjeta/.test(a)));
+  const bienvenida = limpiarGuion([GUION[0], { tipo: "pensum", voz: "Estos son los módulos.", modulos: [{ titulo: "Uno" }] }, GUION.at(-1)]);
+  assert.ok(!bienvenida.avisos.some((a) => /etapa/i.test(a)), "la bienvenida no lleva etapas");
   assert.throws(() => limpiarGuion([{ tipo: "portada", voz: "" }]), /le falta la voz/);
   assert.ok(estimarVoz(1000) > 200 && estimarVoz(1000) < 250);
 });
@@ -61,7 +76,7 @@ test("proyecto: pensum, guion, aprobación, curso en borrador y fábrica", async
   await assert.rejects(usarEstudio(db, "guardar_guion", { clase: "1-1", escenas: GUION }, id), /no está en el pensum/);
   await usarEstudio(db, "guardar_pensum", PENSUM, id);
   const g = await usarEstudio(db, "guardar_guion", { clase: "1-1", escenas: GUION }, id);
-  assert.equal(g.escenas, 6);
+  assert.equal(g.escenas, 8);
   assert.deepEqual(g.avisos, []);
   await assert.rejects(usarEstudio(db, "armar_clase", { clase: "1-1" }, id), /Primero aprueba/);
   await usarEstudio(db, "aprobar_guion", { clase: "1-1" }, id);
@@ -178,7 +193,7 @@ test("MCP: el conector de Claude tiene las mismas herramientas del estudio", asy
   const v = await atender(db, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "ver_proyecto", arguments: { proyecto: id } } }, quien);
   const d = JSON.parse(v.result.content[0].text);
   assert.equal(d.titulo, "Desde Claude");
-  assert.match(d.molde, /6 escenas/);
+  assert.match(d.molde, /6 etapas/);
 });
 
 test("la voz de todos: elegir_voz con para_todos", async () => {
@@ -186,4 +201,27 @@ test("la voz de todos: elegir_voz con para_todos", async () => {
   await usarEstudio(db, "elegir_voz", { proveedor: "lucidvoice", id: "lucidbot-mia", nombre: "Mi voz", para_todos: true }, id);
   assert.equal((await verProyecto(db, id)).voz.id, "lucidbot-mia", "el proyecto sin voz propia toma la de todos");
   await db.collection("estudio_ajustes").doc("voz").delete();
+});
+
+test("nota de voz: se transcribe, se guarda en el proyecto y llega como texto (no como audio)", async () => {
+  const { id } = await crearProyecto(db, "Notas", "");
+  const audio = `data:audio/webm;codecs=opus;base64,${Buffer.alloc(3000, 7).toString("base64")}`;
+  assert.equal(limpiarAdjuntos([{ tipo: "audio", nombre: "nota.webm", datos: audio }])[0].tipo, "audio");
+  assert.throws(() => limpiarAdjuntos([{ tipo: "audio", nombre: "x.aac", datos: `data:audio/aac;base64,${"A".repeat(10)}` }]), /formato/);
+  assert.throws(() => limpiarAdjuntos([{ tipo: "audio", nombre: "x.mp3", datos: `data:audio/mpeg;base64,${"A".repeat(4_400_000)}` }]), /3 MB/);
+  assert.equal(tipoAudio("audio/webm;codecs=opus"), "audio/webm");
+  assert.equal(tipoAudio("audio/aac"), null);
+  const oidas = [];
+  const oir = async (buf, tipo) => (oidas.push([buf.length, tipo]), { texto: "En la obra de Laureles el presupuesto de acabados se pasó un 30 %.", segundos: 95 });
+  const conv = await prepararTurno(db, id, "", limpiarAdjuntos([{ tipo: "audio", nombre: "nota.webm", datos: audio }]), oir);
+  assert.deepEqual(oidas, [[3000, "audio/webm"]]);
+  const ultimo = conv.at(-1);
+  assert.equal(typeof ultimo.content, "string", "el audio no viaja al modelo: va el texto");
+  assert.match(ultimo.content, /Te mando una nota de voz[\s\S]*1:35[\s\S]*Laureles/);
+  const { notas } = await usarEstudio(db, "ver_proyecto", {}, id);
+  assert.equal(notas.length, 1);
+  const nota = await usarEstudio(db, "ver_nota", { id: notas[0].id }, id);
+  assert.match(nota.texto, /30 %/);
+  await assert.rejects(usarEstudio(db, "ver_nota", { id: "no-existe" }, id), /no existe/);
+  await assert.rejects(usarEstudio(db, "transcribir_nota", { url: "http://inseguro.co/a.mp3" }, id), /https/);
 });

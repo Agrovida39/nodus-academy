@@ -4,6 +4,7 @@
 // esperan el «sí» de la persona (ver CONFIRMAR).
 import type { Firestore } from "firebase-admin/firestore";
 import { guardarCurso } from "./academia.ts";
+import { MAX_NOTA, transcribir } from "./nota.ts";
 import { ErrorAcademia } from "./reglas.ts";
 
 export const PROYECTOS = "proyectos_ia";
@@ -18,6 +19,7 @@ export const ESCENAS: Record<string, string> = {
   flujo: "titulo, pasos [2-4 × {texto, cuando, icono?}], nota? {texto, cuando}",
   lista: "titulo, lista [2-4 × {texto, detalle, cuando}]",
   clip: "archivo (enlace https a un clip propio o de stock con licencia; sin él sale una tarjeta), credito, rotulo, icono?",
+  foto: "archivo (enlace https a una foto real JPG, PNG o WebP: la obra, el edificio, el negocio), pie (qué se ve, corto), rotulo? («Tip de calle»), credito?",
   comparar: "titulo, antes {texto, cuando}, despues [{texto, parte (Rol|Tarea|Contexto|Formato), cuando}]",
   chat: "titulo, mensajes [{de: tu|ia, texto o lineas[], cuando}] (ejemplo real de una conversación con la IA)",
   resumen: "titulo, puntos [3 × {texto, cuando}]",
@@ -26,12 +28,29 @@ export const ESCENAS: Record<string, string> = {
 };
 export const ICONOS = ["agentes", "avatares", "campanas", "candado", "certificado", "coaching", "coliving", "comerciales", "finanzas", "flipping", "huerta", "ia", "kit", "laboratorio", "orellanas", "wallet"];
 
+/**
+ * Las 6 etapas de cada clase (menos la bienvenida), en este orden. Cada escena lleva su «etapa» y solo puede ser de
+ * los tipos de esa etapa.
+ */
+export const ETAPAS = [
+  { id: "gancho", nombre: "Gancho de resultado", tipos: ["portada", "objetivo"], que: "al grano, qué vas a lograr hoy, sin saludos largos (máx. 30 s)" },
+  { id: "costo", nombre: "El costo de hacerlo mal", tipos: ["comparar", "lista"], que: "el error común y cuánto tiempo o plata cuesta (antes vs. después)" },
+  { id: "mapa", nombre: "El mapa en 3 pasos", tipos: ["flujo", "lista"], que: "el método en 3 o 4 pasos, sin relleno" },
+  { id: "demo", nombre: "Demo real", tipos: ["clip", "chat"], que: "cómo se hace de verdad: grabación de pantalla (clip) o una conversación real con la IA (chat). Es lo que justifica el precio" },
+  { id: "calle", nombre: "Tip de calle", tipos: ["foto", "clip"], que: "una lección real de sus obras, edificios o negocios, con foto o clip real" },
+  { id: "accion", nombre: "Acción y puente", tipos: ["resumen", "cierre"], que: "una tarea de hoy (15 min) y el adelanto de la siguiente clase; termina en «cierre»" },
+] as const;
+const ETAPA = new Map<string, (typeof ETAPAS)[number]>(ETAPAS.map((e) => [e.id, e]));
+const GANCHO_MAX_CARACTERES = 450; // ≈ 30 s de voz
+
 export const MOLDE = `Molde fijo de Nodus Academy:
 - Clase 0 «Bienvenida» (gratis): qué vas a lograr, para quién es, el pensum (escena «pensum») y cómo funciona.
-- Cada módulo abre con 30 s («en este módulo vas a…») y cierra con resumen y preguntas.
-- Cada clase dura 3 a 8 minutos y sigue 6 escenas en orden: 1) portada, 2) objetivo («Al terminar vas a poder…»),
-  3) explicación en la pizarra (flujo o lista), 4) ejemplo real (clip, comparar o chat), 5) resumen de 3 puntos,
-  6) cierre «Tu turno» con una tarea corta y el adelanto de la siguiente clase. Una idea por clase.
+- Cada clase dura 5 a 7 minutos (máximo 8), una idea por clase, y sigue 6 etapas en orden. Cada escena lleva
+  «etapa» con el id de su etapa:
+${ETAPAS.map((e, i) => `  ${i + 1}) ${e.id} — ${e.nombre}: ${e.que}. Escenas: ${e.tipos.join(" o ")}.`).join("\n")}
+- Regla 70/30: el contenido sale de la experiencia real de la persona, no de la IA. Si mandó una nota de voz
+  (ver_nota), el guion se arma con SUS cifras, errores y casos; el tip de calle sale de ahí y nunca se inventa. Si no
+  hay material real para la demo o el tip, pídeselo (un enlace https de la grabación de pantalla o de la foto).
 - «voz» es lo que dice el narrador en esa escena, en español de Colombia, de tú, frases cortas. Cada «cuando» es una
   frase EXACTA que dice la voz de esa escena: en ese momento aparece el elemento en la pizarra.
 Escenas: ${Object.entries(ESCENAS)
@@ -85,15 +104,15 @@ export function limpiarGuion(v: unknown): { escenas: Escena[]; avisos: string[];
     if (!ID.test(id)) id = `${tipo}-${i + 1}`;
     while (ids.has(id)) id = `${id}-${i + 1}`;
     ids.add(id);
-    return { ...e, id, tipo, voz } as Escena;
+    const etapa = texto(e.etapa, 20).toLowerCase();
+    return { ...e, id, tipo, voz, ...(etapa ? { etapa } : {}) } as Escena;
   });
   const avisos: string[] = [];
   const tipos = escenas.map((e) => e.tipo);
   if (tipos[0] !== "portada") avisos.push("La clase debe empezar con la portada.");
-  if (!tipos.includes("objetivo")) avisos.push("Falta la escena «objetivo» («Al terminar vas a poder…»).");
-  if (!tipos.some((t) => ["clip", "comparar", "chat"].includes(t))) avisos.push("Falta un ejemplo real (clip, comparar o chat).");
-  if (!tipos.includes("resumen")) avisos.push("Falta el resumen de 3 puntos.");
   if (tipos.at(-1) !== "cierre") avisos.push("La clase debe terminar con el cierre «Tu turno».");
+  // La bienvenida (la que muestra el pensum) no lleva etapas; las demás clases, las 6 en orden.
+  if (!tipos.includes("pensum")) avisos.push(...revisarEtapas(escenas));
   // Lo que la pizarra necesita de cada tipo (sin eso, la escena sale incompleta).
   const lleno = (x: unknown) => (typeof x === "string" ? x.trim().length > 0 : Boolean(x));
   const lista = (x: unknown, min: number, max: number) => Array.isArray(x) && x.length >= min && x.length <= max;
@@ -118,6 +137,10 @@ export function limpiarGuion(v: unknown): { escenas: Escena[]; avisos: string[];
       case "clip":
         if (!/^https:\/\//.test(String(e.archivo ?? ""))) falta("sin un enlace https al clip sale como tarjeta con el rótulo");
         if (!lleno(e.rotulo)) falta("falta el rótulo");
+        break;
+      case "foto":
+        if (!/^https:\/\//.test(String(e.archivo ?? ""))) falta("sin un enlace https a la foto real sale como tarjeta con el pie");
+        if (!lleno(e.pie)) falta("falta el pie de foto (qué se ve)");
         break;
       case "comparar":
         if (!lleno((e.antes as { texto?: unknown } | undefined)?.texto)) falta("falta el «antes»");
@@ -152,6 +175,28 @@ export function limpiarGuion(v: unknown): { escenas: Escena[]; avisos: string[];
   const minutos = caracteres / 15 / 60;
   if (minutos > 8.5) avisos.push(`La clase dura unos ${minutos.toFixed(1)} minutos: pártela en dos (máximo 8).`);
   return { escenas, avisos, caracteres };
+}
+
+/** Avisos de las 6 etapas: que estén todas, en orden, con escenas de su tipo, y un gancho corto y sin saludos. */
+function revisarEtapas(escenas: Escena[]): string[] {
+  const avisos: string[] = [];
+  const orden = escenas.map((e) => {
+    const et = ETAPA.get(String(e.etapa ?? ""));
+    if (!et) {
+      avisos.push(`Escena «${e.id}»: falta la etapa (${ETAPAS.map((x) => x.id).join(", ")}).`);
+      return -1;
+    }
+    if (!(et.tipos as readonly string[]).includes(e.tipo)) avisos.push(`Escena «${e.id}»: en la etapa «${et.id}» va ${et.tipos.join(" o ")}, no ${e.tipo}.`);
+    return ETAPAS.indexOf(et);
+  });
+  const conocidas = orden.filter((i) => i >= 0);
+  if (conocidas.some((i, k) => k > 0 && i < conocidas[k - 1])) avisos.push(`Las etapas van en este orden: ${ETAPAS.map((x) => x.id).join(" → ")}.`);
+  for (const [i, et] of ETAPAS.entries()) if (!orden.includes(i)) avisos.push(`Falta la etapa ${i + 1} «${et.nombre}» (${et.tipos.join(" o ")}).`);
+  const gancho = escenas.filter((e) => e.etapa === "gancho");
+  const largo = gancho.reduce((n, e) => n + e.voz.length, 0);
+  if (largo > GANCHO_MAX_CARACTERES) avisos.push(`El gancho dura unos ${Math.round(largo / 15)} s: déjalo en 30 s o menos, al grano.`);
+  if (gancho[0] && /^\s*(hola|bienvenid|buenas|qué tal)/i.test(gancho[0].voz)) avisos.push("El gancho arranca con un saludo: empieza directo con lo que vas a lograr hoy.");
+  return avisos;
 }
 
 // ─────────────────────────────── Costos ───────────────────────────────
@@ -236,6 +281,51 @@ export async function verProyecto(db: Firestore, id: string) {
       }),
     ),
   };
+}
+
+// ─────────────────────────────── Notas de voz ───────────────────────────────
+
+const notas = (db: Firestore, p: string) => ref(db, p).collection("notas");
+
+/** Guarda la transcripción de una nota de voz en el proyecto (la fuente de los guiones). */
+export async function guardarNota(db: Firestore, proyecto: string, nombre: unknown, textoNota: string, segundos: number) {
+  if (!(await ref(db, proyecto).get()).exists) throw new ErrorAcademia("Ese proyecto no existe.", null, 404);
+  const r = notas(db, proyecto).doc();
+  await r.set({ nombre: texto(nombre, 100) || "Nota de voz", texto: textoNota.slice(0, 60_000), segundos, creadoMs: Date.now() });
+  return { id: r.id, segundos, caracteres: textoNota.length };
+}
+
+export async function listarNotas(db: Firestore, proyecto: string) {
+  const s = await notas(db, proyecto).orderBy("creadoMs", "desc").limit(20).get();
+  return s.docs.map((d) => {
+    const x = d.data();
+    return { id: d.id, nombre: String(x.nombre), segundos: Number(x.segundos) || 0, inicio: String(x.texto).slice(0, 140), creadoMs: Number(x.creadoMs) || 0 };
+  });
+}
+
+export async function verNota(db: Firestore, proyecto: string, id: unknown) {
+  const i = texto(id, 40);
+  const s = i ? await notas(db, proyecto).doc(i).get() : null;
+  if (!s?.exists) throw new ErrorAcademia("Esa nota de voz no existe en este proyecto.", null, 404);
+  const x = s.data()!;
+  return { id: s.id, nombre: x.nombre, segundos: x.segundos, texto: x.texto };
+}
+
+/** Baja una nota de voz desde un enlace https (Drive, WhatsApp Web, etc.), la transcribe y la guarda. */
+async function notaDesdeEnlace(db: Firestore, proyecto: string, url: unknown, nombre: unknown) {
+  const u = texto(url, 2000);
+  if (!/^https:\/\//.test(u)) throw new ErrorAcademia("La nota de voz va con un enlace https público.");
+  const r = await fetch(u, { redirect: "follow", signal: AbortSignal.timeout(20_000) }).catch(() => null);
+  if (!r?.ok) throw new ErrorAcademia(`No pude bajar la nota de voz${r ? ` (${r.status})` : ""}. Revisa que el enlace sea público.`);
+  if (Number(r.headers.get("content-length") || 0) > MAX_NOTA) throw new ErrorAcademia("La nota de voz pesa más de 12 MB: pártela en notas más cortas.");
+  const audio = Buffer.from(await r.arrayBuffer());
+  // Por el nombre del archivo cuando el servidor no dice bien el tipo (pasa con Drive y con las notas .opus).
+  const porNombre: Record<string, string> = { m4a: "audio/mp4", mp3: "audio/mpeg", ogg: "audio/ogg", opus: "audio/ogg", webm: "audio/webm", wav: "audio/wav" };
+  const ext = /\.(\w{3,4})(?:\?|$)/.exec(u)?.[1]?.toLowerCase() ?? "";
+  const tipo = (r.headers.get("content-type") || "").startsWith("audio/") ? r.headers.get("content-type")! : porNombre[ext] || "audio/mp4";
+  const t = await transcribir(audio, tipo);
+  const n = await guardarNota(db, proyecto, nombre || u.split("/").pop()?.split("?")[0], t.texto, t.segundos);
+  return { ...n, texto: t.texto };
 }
 
 async function tocar(db: Firestore, id: string, datos: Record<string, unknown> = {}) {
@@ -323,10 +413,12 @@ export const HERRAMIENTAS_ESTUDIO: HerramientaEstudio[] = [
     ),
   },
   { name: "ver_guion", description: "El guion de una clase, escena por escena.", parameters: obj({ ...PROYECTO, clase: { type: "string" } }, ["clase"]) },
+  { name: "ver_nota", description: "El texto completo de una nota de voz del proyecto (la fuente real de un guion). ver_proyecto lista las notas.", parameters: obj({ ...PROYECTO, id: { type: "string" } }, ["id"]) },
+  { name: "transcribir_nota", description: "Baja una nota de voz desde un enlace https público (m4a, mp3, ogg/opus, webm o wav; hasta 12 MB), la transcribe y la guarda en el proyecto. Cuesta ≈ US$0,006 por minuto de audio.", parameters: obj({ ...PROYECTO, url: { type: "string" }, nombre: { type: "string" } }, ["url"]) },
   {
     name: "guardar_guion",
     description: "Guarda (o reemplaza) el guion de una clase con el molde de escenas. Devuelve avisos si algo no cumple el molde: corrígelos y vuelve a guardar.",
-    parameters: obj({ ...PROYECTO, clase: { type: "string" }, escenas: { type: "array", items: { type: "object", description: "{ id, tipo, voz, ...campos del tipo }" } } }, ["clase", "escenas"]),
+    parameters: obj({ ...PROYECTO, clase: { type: "string" }, escenas: { type: "array", items: { type: "object", description: "{ id, etapa (gancho|costo|mapa|demo|calle|accion; la bienvenida no lleva), tipo, voz, ...campos del tipo }" } } }, ["clase", "escenas"]),
   },
   { name: "aprobar_guion", description: "Marca el guion de una clase como aprobado para armar el video. Lo confirma la persona en pantalla.", parameters: obj({ ...PROYECTO, clase: { type: "string" } }, ["clase"]), confirmar: true },
   { name: "elegir_voz", description: "La voz del narrador de todo el curso. La primera opción es LucidVoice (id = apiVoiceId, lucidbot-…); ElevenLabs (id = voice_id) es el respaldo. Con «para_todos» queda como la voz de todos los proyectos que no tengan una propia.", parameters: obj({ ...PROYECTO, proveedor: { type: "string", enum: [...PROVEEDORES_VOZ] }, id: { type: "string" }, nombre: { type: "string" }, para_todos: { type: "boolean" } }, ["proveedor", "id", "nombre"]) },
@@ -352,7 +444,7 @@ export async function usarEstudio(db: Firestore, nombre: string, a: Record<strin
     case "proyectos":
       return listarProyectos(db);
     case "ver_proyecto":
-      return { ...(await verProyecto(db, p)), molde: MOLDE };
+      return { ...(await verProyecto(db, p)), notas: await listarNotas(db, p), molde: MOLDE };
     case "crear_proyecto":
       return crearProyecto(db, a.titulo, a.contexto);
     case "guardar_contexto":
@@ -365,6 +457,10 @@ export async function usarEstudio(db: Firestore, nombre: string, a: Record<strin
     }
     case "ver_guion":
       return leerGuion(db, p, a.clase);
+    case "ver_nota":
+      return verNota(db, p, a.id);
+    case "transcribir_nota":
+      return notaDesdeEnlace(db, p, a.url, a.nombre);
     case "guardar_guion":
       return guardarGuion(db, p, a.clase, a.escenas);
     case "aprobar_guion": {

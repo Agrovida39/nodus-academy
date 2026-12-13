@@ -7,7 +7,7 @@
 // 1. Pide el guion aprobado de la clase.
 // 2. Voz de cada escena (Magnific o ElevenLabs) con el tiempo de cada letra. Se guarda en VOZ_CACHE: si el texto de
 //    una escena no cambió, no se vuelve a pagar.
-// 3. Baja los clips (https) y arma la pizarra con herramientas/pizarra/render.mjs.
+// 3. Baja los clips y las fotos reales (https) y arma la pizarra con herramientas/pizarra/render.mjs.
 // 4. Revisa que el video no arranque en negro, lo sube a Bunny y avisa a Nodus (o avisa el error).
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -151,6 +151,19 @@ async function bajarClip(url, destino) {
   writeFileSync(destino, Buffer.from(await r.arrayBuffer()));
 }
 
+/** Baja una foto real (JPG, PNG o WebP, hasta 25 MB) y devuelve el nombre con que quedó. */
+async function bajarFoto(url, carpeta, id) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${r.status}`);
+  const b = Buffer.from(await r.arrayBuffer());
+  if (b.length > 25 * 1024 * 1024) throw new Error("pesa más de 25 MB");
+  // Se mira el contenido, no la extensión del enlace.
+  const ext = b[0] === 0xff && b[1] === 0xd8 ? "jpg" : b.subarray(1, 4).toString() === "PNG" ? "png" : b.subarray(8, 12).toString() === "WEBP" ? "webp" : null;
+  if (!ext) throw new Error("no es una foto JPG, PNG o WebP");
+  writeFileSync(join(carpeta, `${id}.${ext}`), b);
+  return `${id}.${ext}`;
+}
+
 async function armar() {
   if (!PROYECTO || !CLASE) throw new Error("Faltan PROYECTO y CLASE.");
   mkdirSync(CACHE, { recursive: true });
@@ -173,21 +186,24 @@ async function armar() {
     writeFileSync(join(voces, `${e.id}.json`), readFileSync(hechas[i].json));
   }
 
-  // Clips: los https se bajan; uno que no se puede bajar sale como tarjeta.
+  // Clips y fotos reales: los https se bajan; uno que no se puede bajar sale como tarjeta.
   const escenas = [];
   for (const e of c.escenas) {
-    if (e.tipo !== "clip") {
+    if (e.tipo !== "clip" && e.tipo !== "foto") {
       escenas.push(e);
       continue;
     }
     const { archivo, ...resto } = e;
     if (typeof archivo === "string" && /^https:\/\//.test(archivo)) {
       try {
-        await bajarClip(archivo, join(recursos, `${e.id}.mp4`));
-        escenas.push({ ...resto, archivo: `${e.id}.mp4` });
+        if (e.tipo === "foto") escenas.push({ ...resto, archivo: await bajarFoto(archivo, recursos, e.id) });
+        else {
+          await bajarClip(archivo, join(recursos, `${e.id}.mp4`));
+          escenas.push({ ...resto, archivo: `${e.id}.mp4` });
+        }
         continue;
       } catch (x) {
-        console.warn(`  clip ${e.id}: no se pudo bajar (${x.message}); va como tarjeta.`);
+        console.warn(`  ${e.tipo} ${e.id}: no se pudo bajar (${x.message}); va como tarjeta.`);
       }
     }
     escenas.push(resto);

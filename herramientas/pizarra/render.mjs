@@ -67,6 +67,12 @@ const escenas = leccion.escenas.map((e, n) => {
     ffmpeg(["-i", fuente, "-t", String(dur + 0.2), "-vf", `scale=1920:1080:flags=lanczos,fps=${FPS}`, "-q:v", "3", join(dir, "%04d.jpg")]);
     esc.cuadros = readdirSync(dir).sort().map((f) => pathToFileURL(join(dir, f)).href);
   }
+  // Una foto real: la pizarra la carga desde la carpeta de recursos.
+  if (e.tipo === "foto" && typeof e.archivo === "string" && e.archivo) {
+    const f = join(recursos, e.archivo);
+    if (existsSync(f)) esc.imagen = pathToFileURL(f).href;
+    else console.warn(`  ${e.id}: no encontré la foto ${e.archivo}; va como tarjeta.`);
+  }
   inicio += dur;
   return esc;
 });

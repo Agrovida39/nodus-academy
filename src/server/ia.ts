@@ -8,7 +8,8 @@ import { FieldValue } from "firebase-admin/firestore";
 import OpenAI from "openai";
 import type { ChatCompletionContentPart, ChatCompletionFunctionTool, ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import { revisarConexiones } from "./conexiones.ts";
-import { HERRAMIENTAS_ESTUDIO, MOLDE, PROYECTOS, presupuesto, usarEstudio, verProyecto, type Fabrica } from "./estudio.ts";
+import { guardarNota, HERRAMIENTAS_ESTUDIO, listarNotas, MOLDE, PROYECTOS, presupuesto, usarEstudio, verProyecto, type Fabrica } from "./estudio.ts";
+import { tipoAudio, transcribir } from "./nota.ts";
 import { usar } from "./mcp.ts";
 import { ErrorAcademia } from "./reglas.ts";
 
@@ -78,7 +79,7 @@ function aOpenAI(h: Mensaje[]): ChatCompletionMessageParam[] {
 // ─────────────────────────────── Instrucciones ───────────────────────────────
 
 async function instrucciones(db: Firestore, p: string, nombre: string) {
-  const pr = await verProyecto(db, p);
+  const [pr, ns] = await Promise.all([verProyecto(db, p), listarNotas(db, p)]);
   const pensum = pr.pensum
     ? pr.pensum.modulos.map((m, i) => `Módulo ${i + 1}. ${m.titulo}\n${m.clases.map((c) => `  - [${c.id}] ${c.titulo} · ${pr.clases.find((x) => x.id === c.id)?.estado ?? "sin guion"}`).join("\n")}`).join("\n")
     : "(todavía no hay pensum)";
@@ -91,6 +92,8 @@ Memoria del proyecto (contexto):
 ${pr.contexto || "(vacía: pregunta tema, público, resultado prometido, nivel y tono, y guárdalo con guardar_contexto)"}
 Pensum:
 ${pensum}
+Notas de voz guardadas (léelas con ver_nota):
+${ns.length ? ns.map((n) => `- [${n.id}] ${n.nombre} · ${Math.round(n.segundos / 60)} min · «${n.inicio}…»`).join("\n") : "(ninguna)"}
 
 Cómo trabajas:
 - Español de Colombia, de tú, claro y directo. Empieza por la respuesta; listas cortas en Markdown cuando ayuden.
@@ -100,15 +103,19 @@ Cómo trabajas:
 - Los guiones se escriben directo con guardar_guion (una clase por llamada), no en el chat. Luego resume en 3 líneas qué dice la clase y muestra los avisos del molde si quedaron; corrígelos tú si puedes.
 - aprobar_guion y armar_clase muestran una tarjeta para que la persona confirme y ven el costo. No las llames sin que la persona lo pida; armar_clase solo con el guion aprobado.
 - crear_curso_borrador deja el curso en borrador. Publicar un curso NUNCA lo haces tú: lo hace la persona en la pestaña Cursos.
+- Cuando la persona mande una nota de voz, llega transcrita en su mensaje y queda guardada en el proyecto. Úsala como la fuente del guion (regla 70/30): sus cifras, casos y errores reales van en las etapas de costo, demo y tip de calle. Si no dijo a qué clase va, propónla y pregunta antes de guardar el guion.
 - No inventes cifras, precios ni estadísticas para los guiones: si un dato no lo dio la persona, plantéalo como ejemplo o pregunta.
 - Si te piden algo que todavía no hace la herramienta (por ejemplo editar un video ya armado), dilo claro y propón cómo seguir.`;
 }
 
 // ─────────────────────────────── Una vuelta del modelo ───────────────────────────────
 
-export type Adjunto = { tipo: "imagen" | "pdf"; nombre: string; datos: string };
+export type Adjunto = { tipo: "imagen" | "pdf" | "audio"; nombre: string; datos: string };
 const MAX_IMAGEN = 420_000;
 const MAX_PDF = 4_300_000;
+const MAX_AUDIO = 4_300_000; // ≈ 3 MB: unos 10 minutos grabados en el navegador o 3 a 5 de una nota del celular
+const AUDIO = /^data:(audio\/[\w.+-]+)((?:;[\w.+-]+=[\w.+-]+)*);base64,([A-Za-z0-9+/=]+)$/;
+export type Transcriptor = (audio: Buffer, tipo: string) => Promise<{ texto: string; segundos: number }>;
 
 export function limpiarAdjuntos(v: unknown): Adjunto[] {
   if (v === undefined || v === null) return [];
@@ -119,7 +126,13 @@ export function limpiarAdjuntos(v: unknown): Adjunto[] {
     const datos = String(a.datos ?? "");
     if (a.tipo === "imagen" && datos.length <= MAX_IMAGEN && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(datos)) return { tipo: "imagen", nombre, datos };
     if (a.tipo === "pdf" && datos.length <= MAX_PDF && /^data:application\/pdf;base64,[A-Za-z0-9+/=]+$/.test(datos)) return { tipo: "pdf", nombre, datos };
-    throw new ErrorAcademia("Solo se adjuntan fotos (JPG, se reducen solas) o un PDF de hasta 3 MB.");
+    if (a.tipo === "audio") {
+      const m = AUDIO.exec(datos);
+      if (!m || !tipoAudio(m[1])) throw new ErrorAcademia("Esa nota de voz no tiene un formato que se pueda transcribir (sirven m4a, mp3, ogg/opus, webm y wav).");
+      if (datos.length > MAX_AUDIO) throw new ErrorAcademia("La nota de voz pesa más de 3 MB: grábala más corta o pásala por enlace (transcribir_nota).");
+      return { tipo: "audio", nombre, datos };
+    }
+    throw new ErrorAcademia("Solo se adjuntan fotos (JPG, se reducen solas), un PDF de hasta 3 MB o una nota de voz.");
   });
 }
 
@@ -127,14 +140,24 @@ export function limpiarAdjuntos(v: unknown): Adjunto[] {
  * Deja lista la conversación para la vuelta: si llega texto nuevo, lo guarda (y cierra las tarjetas que nadie
  * confirmó); si no, comprueba que cada herramienta pedida ya tenga respuesta.
  */
-export async function prepararTurno(db: Firestore, p: string, texto: unknown, adjuntos: Adjunto[]) {
+export async function prepararTurno(db: Firestore, p: string, texto: unknown, todos: Adjunto[], oir: Transcriptor = transcribir) {
   if (!(await db.collection(PROYECTOS).doc(p).get()).exists) throw new ErrorAcademia("Ese proyecto no existe.", null, 404);
-  const t = typeof texto === "string" ? texto.trim().slice(0, 8000) : "";
+  let t = typeof texto === "string" ? texto.trim().slice(0, 8000) : "";
+  // Las notas de voz se transcriben y se guardan en el proyecto; al modelo le llega el texto, no el audio.
+  const audios = todos.filter((a) => a.tipo === "audio");
+  const adjuntos = todos.filter((a) => a.tipo !== "audio");
+  for (const a of audios) {
+    const m = AUDIO.exec(a.datos)!;
+    const r = await oir(Buffer.from(m[3], "base64"), m[1]);
+    const n = await guardarNota(db, p, a.nombre, r.texto, r.segundos);
+    const corto = r.texto.length > 7000 ? `${r.texto.slice(0, 7000)}… (sigue: ver_nota ${n.id})` : r.texto;
+    t = `${t || "Te mando una nota de voz."}\n\n[Nota de voz «${a.nombre}» · ${Math.floor(r.segundos / 60)}:${String(r.segundos % 60).padStart(2, "0")} · guardada como ${n.id}]\n${corto}`;
+  }
   const h = await leerMensajes(db, p);
   const faltan = pendientes(h);
   if (t) {
     for (const c of faltan) await guardarMensaje(db, p, { rol: "tool", llamadaId: c.id, herramienta: c.function.name, texto: "No se hizo: la persona siguió escribiendo sin confirmarlo.", ok: false });
-    await guardarMensaje(db, p, { rol: "user", texto: t, ...(adjuntos.length ? { adjuntos: adjuntos.map((a) => a.nombre) } : {}) });
+    await guardarMensaje(db, p, { rol: "user", texto: t, ...(todos.length ? { adjuntos: todos.map((a) => a.nombre) } : {}) });
   } else {
     if (adjuntos.length) throw new ErrorAcademia("Escribe qué quieres hacer con el adjunto.");
     if (faltan.length) throw new ErrorAcademia(`Falta responder la herramienta «${faltan[0].function.name}».`, { pendientes: faltan.map((c) => c.id) }, 409);
@@ -146,7 +169,7 @@ export async function prepararTurno(db: Firestore, p: string, texto: unknown, ad
     const ultimo = conversacion.at(-1);
     if (ultimo?.role === "user") {
       const partes: ChatCompletionContentPart[] = [
-        { type: "text", text: t },
+        { type: "text", text: ultimo.content as string },
         ...adjuntos.map((a): ChatCompletionContentPart => (a.tipo === "imagen" ? { type: "image_url", image_url: { url: a.datos, detail: "auto" } } : { type: "file", file: { filename: a.nombre, file_data: a.datos } })),
       ];
       ultimo.content = partes;
