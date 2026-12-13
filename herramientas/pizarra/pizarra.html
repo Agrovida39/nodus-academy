@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>Pizarra narrada · Nodus Academy</title>
+<style>
+  @font-face { font-family: "Caveat"; src: url("fuentes/Caveat.woff2") format("woff2"); font-weight: 400 700; }
+  @font-face { font-family: "Montserrat"; src: url("fuentes/Montserrat.woff2") format("woff2"); font-weight: 100 900; }
+  :root {
+    --tinta: #1b1f3b; --cian: #0aa8c7; --azul: #2d3bff; --violeta: #7b2be2; --magenta: #d9339f; --rojo: #d9462f;
+    --papel: #f8f6f0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1280px; height: 720px; overflow: hidden; background: var(--papel); }
+  body { font-family: "Montserrat", sans-serif; color: var(--tinta); }
+  #pizarra {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(ellipse at center, rgba(255,255,255,.0) 55%, rgba(27,31,59,.07) 100%),
+      linear-gradient(#ece8dd 1px, transparent 1px) 0 0 / 40px 40px,
+      linear-gradient(90deg, #ece8dd 1px, transparent 1px) 0 0 / 40px 40px,
+      var(--papel);
+  }
+  .escena { position: absolute; inset: 0; }
+  .marca { position: absolute; top: 22px; right: 28px; height: 34px; opacity: .9; }
+  .mano { font-family: "Caveat", cursive; font-weight: 700; }
+  .titulo { position: absolute; left: 80px; top: 52px; font-size: 64px; line-height: 1; }
+  .escribe { display: inline-block; white-space: nowrap; }
+  svg { position: absolute; overflow: visible; }
+  .caja { position: absolute; display: flex; align-items: center; justify-content: center; flex-direction: column; text-align: center; }
+  .sub {
+    position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%); max-width: 1060px;
+    padding: 10px 24px 12px; border-radius: 14px; background: rgba(12,5,38,.82); color: #fff;
+    font-size: 27px; font-weight: 600; line-height: 1.3; text-align: center;
+  }
+  .pill { position: absolute; padding: 6px 16px; border-radius: 999px; font-weight: 800; font-size: 20px; color: #fff; }
+  #clip { position: absolute; inset: 0; width: 1280px; height: 720px; object-fit: cover; }
+</style>
+</head>
+<body>
+<div id="pizarra"></div>
+<img id="clip" alt="" style="display:none" />
+<div id="escenario"></div>
+<div id="subtitulo" class="sub" style="display:none"></div>
+<script>
+// La lección se pinta como una función del tiempo: pintar(t) deja la pantalla exactamente como se ve en el segundo t.
+// Así cada cuadro del video sale igual siempre, sin depender de animaciones del navegador.
+const COLOR = { Rol: "var(--cian)", Tarea: "var(--azul)", Contexto: "var(--violeta)", Formato: "var(--magenta)" };
+const ORDEN = ["var(--cian)", "var(--azul)", "var(--violeta)", "var(--magenta)"];
+const lim = (x) => Math.max(0, Math.min(1, x));
+const suave = (x) => { x = lim(x); return x * x * (3 - 2 * x); };
+let L = null; // { escenas: [{ ..., inicio, dur, voz: { t0, palabras: [{p, i, f, c}] } }], icono(base), clip }
+const capas = [];
+
+function el(tag, attrs = {}, padre) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "style") e.setAttribute("style", v);
+    else if (k === "html") e.innerHTML = v;
+    else if (k === "text") e.textContent = v;
+    else e.setAttribute(k, v);
+  }
+  if (padre) padre.appendChild(e);
+  return e;
+}
+const svgEl = (tag, attrs, padre) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); padre?.appendChild(e); return e; };
+
+// Momento (segundos desde el inicio de la escena) en que la voz dice `frase`.
+function cuando(esc, frase) {
+  if (frase == null) return 0;
+  const v = esc.voz, txt = v.texto.toLowerCase(), i = txt.indexOf(frase.toLowerCase());
+  if (i < 0) { console.warn("no se dice:", frase); return 0; }
+  return v.t0 + v.inicio[i];
+}
+
+// Animaciones: cada una recibe el tiempo local y se pinta sola.
+const anim = {
+  escribir(e, desde, dur) { return (t) => { const p = suave((t - desde) / dur); e.style.clipPath = p >= 1 ? "none" : `inset(-20% ${100 - p * 100}% -20% -5%)`; e.style.opacity = p > 0 ? 1 : 0; }; },
+  aparecer(e, desde, dur = 0.35, dy = 14) { return (t) => { const p = suave((t - desde) / dur); e.style.opacity = p; e.style.transform = `${e.dataset.base || ""} translateY(${(1 - p) * dy}px)`; }; },
+  trazo(path, desde, dur) { const n = path.getTotalLength(); path.style.strokeDasharray = n; return (t) => { path.style.strokeDashoffset = n * (1 - suave((t - desde) / dur)); }; },
+  flotar(e, amp = 6, per = 3.2) { return (t) => { e.style.transform = `translateY(${Math.sin((t / per) * Math.PI * 2) * amp}px)`; }; },
+};
+const durEscritura = (texto) => Math.min(1.3, Math.max(0.45, texto.length * 0.045));
+
+function titulo(raiz, esc, texto, desde = 0) {
+  const t = el("div", { class: "titulo mano" }, raiz);
+  const s = el("span", { class: "escribe", text: texto }, t);
+  const ancho = s.getBoundingClientRect().width;
+  const svg = svgEl("svg", { width: ancho + 20, height: 24, style: `left:76px; top:${52 + 70}px` }, raiz);
+  const p = svgEl("path", { d: `M4 14 C ${ancho * 0.3} 6, ${ancho * 0.7} 20, ${ancho + 8} 10`, fill: "none", stroke: "var(--cian)", "stroke-width": 6, "stroke-linecap": "round" }, svg);
+  return [anim.escribir(s, desde, durEscritura(texto)), anim.trazo(p, desde + 0.5, 0.6)];
+}
+
+const ESCENAS = {
+  portada(raiz, esc) {
+    // Todo visible desde el primer cuadro: el video nunca arranca en blanco ni en negro.
+    const ic = el("img", { src: L.icono(esc.icono), style: "position:absolute; left:120px; top:200px; width:230px; height:230px; border-radius:22%; box-shadow:0 30px 60px rgba(27,31,59,.18)" }, raiz);
+    el("div", { text: L.curso.toUpperCase(), style: "position:absolute; left:410px; top:205px; font-size:20px; font-weight:800; letter-spacing:.22em; color:var(--violeta)" }, raiz);
+    el("div", { text: esc.titulo, style: "position:absolute; left:405px; top:245px; width:780px; font-size:68px; font-weight:900; line-height:1.02" }, raiz);
+    const sub = el("div", { class: "mano", text: esc.subtitulo, style: "position:absolute; left:410px; top:415px; font-size:44px; color:var(--cian)" }, raiz);
+    const w = sub.getBoundingClientRect().width;
+    const svg = svgEl("svg", { width: w + 20, height: 24, style: "left:406px; top:470px" }, raiz);
+    const p = svgEl("path", { d: `M4 12 C ${w * 0.35} 4, ${w * 0.65} 20, ${w + 10} 9`, fill: "none", stroke: "var(--magenta)", "stroke-width": 6, "stroke-linecap": "round" }, svg);
+    return [anim.flotar(ic), anim.trazo(p, 0.4, 0.9)];
+  },
+
+  flujo(raiz, esc) {
+    const fx = [...titulo(raiz, esc, esc.titulo)];
+    const xs = [150, 545, 940], y = 250, w = 230, h = 150;
+    esc.pasos.forEach((paso, i) => {
+      const t0 = cuando(esc, paso.cuando);
+      const svg = svgEl("svg", { width: w + 10, height: h + 10, style: `left:${xs[i] - 5}px; top:${y - 5}px` }, raiz);
+      const r = svgEl("rect", { x: 5, y: 5, width: w, height: h, rx: 26, fill: i === 1 ? "rgba(10,168,199,.08)" : "rgba(255,255,255,.7)", stroke: ORDEN[i], "stroke-width": 5 }, svg);
+      fx.push(anim.trazo(r, t0, 0.6));
+      const caja = el("div", { class: "caja", style: `left:${xs[i]}px; top:${y}px; width:${w}px; height:${h}px` }, raiz);
+      if (i === 1) {
+        el("img", { src: L.icono("ia"), style: "width:74px; height:74px; border-radius:22%" }, caja);
+        el("div", { text: paso.texto, style: "font-size:30px; font-weight:900; margin-top:6px" }, caja);
+      } else el("div", { class: "mano", text: paso.texto, style: "font-size:44px" }, caja);
+      fx.push(anim.aparecer(caja, t0 + 0.25));
+      if (i < 2) {
+        const a = svgEl("svg", { width: 170, height: 60, style: `left:${xs[i] + w + 10}px; top:${y + h / 2 - 30}px` }, raiz);
+        const p = svgEl("path", { d: "M8 30 C 50 22, 100 38, 140 30 M120 14 L146 30 L120 46", fill: "none", stroke: "var(--tinta)", "stroke-width": 5, "stroke-linecap": "round", "stroke-linejoin": "round" }, a);
+        fx.push(anim.trazo(p, cuando(esc, esc.pasos[i + 1].cuando) - 0.45, 0.45));
+      }
+    });
+    const nota = el("div", { class: "mano", style: "position:absolute; left:0; right:0; top:465px; text-align:center; font-size:50px; color:var(--rojo)" }, raiz);
+    const s = el("span", { class: "escribe", text: esc.nota.texto }, nota);
+    fx.push(anim.escribir(s, cuando(esc, esc.nota.cuando) - 0.3, durEscritura(esc.nota.texto)));
+    return fx;
+  },
+
+  lista(raiz, esc) {
+    const fx = [...titulo(raiz, esc, esc.titulo)];
+    esc.lista.forEach((it, i) => {
+      const t0 = cuando(esc, it.cuando), y = 175 + i * 105;
+      const fila = el("div", { style: `position:absolute; left:150px; top:${y}px; display:flex; align-items:center; gap:26px` }, raiz);
+      el("div", { text: String(i + 1), style: `width:64px; height:64px; border-radius:50%; background:${ORDEN[i]}; color:#fff; font-size:32px; font-weight:900; display:flex; align-items:center; justify-content:center; box-shadow:0 8px 18px rgba(27,31,59,.15)` }, fila);
+      el("div", { text: it.texto, style: `font-size:46px; font-weight:900; color:${ORDEN[i]}; min-width:250px` }, fila);
+      const d = el("span", { class: "mano escribe", text: it.detalle, style: "font-size:44px" }, fila);
+      fx.push(anim.aparecer(fila, t0 - 0.1));
+      fx.push(anim.escribir(d, t0 + 0.35, durEscritura(it.detalle)));
+    });
+    return fx;
+  },
+
+  clip(raiz, esc) {
+    const p = el("div", { class: "pill", text: esc.rotulo, style: "left:40px; top:34px; background:var(--magenta); font-size:24px" }, raiz);
+    el("div", { style: "position:absolute; left:0; right:0; top:0; height:140px; background:linear-gradient(rgba(0,0,0,.35), transparent)" }, raiz).after(p);
+    el("div", { text: esc.credito, style: "position:absolute; right:20px; bottom:18px; padding:3px 10px; border-radius:8px; background:rgba(0,0,0,.45); font-size:13px; color:rgba(255,255,255,.85)" }, raiz);
+    return [anim.aparecer(p, 0.15)];
+  },
+
+  comparar(raiz, esc) {
+    const fx = [...titulo(raiz, esc, esc.titulo)];
+    const izq = el("div", { style: "position:absolute; left:70px; top:170px; width:360px; height:300px; border-radius:26px; background:#fff; border:4px solid #e6ded0; padding:26px" }, raiz);
+    el("div", { text: "ANTES", style: "font-size:20px; font-weight:900; letter-spacing:.2em; color:var(--rojo)" }, izq);
+    const a = el("div", { class: "mano escribe", text: esc.antes.texto, style: "font-size:46px; margin-top:24px; white-space:normal" }, izq);
+    const t0 = cuando(esc, esc.antes.cuando);
+    fx.push(anim.aparecer(izq, t0 - 0.3), anim.escribir(a, t0, 0.8));
+    const x = svgEl("svg", { width: 90, height: 90, style: "left:350px; top:390px" }, raiz);
+    const px = svgEl("path", { d: "M10 10 L80 80 M80 10 L10 80", fill: "none", stroke: "var(--rojo)", "stroke-width": 9, "stroke-linecap": "round" }, x);
+    fx.push(anim.trazo(px, t0 + 0.9, 0.5));
+
+    const der = el("div", { style: "position:absolute; left:475px; top:170px; width:735px; height:300px; border-radius:26px; background:#fff; border:4px solid var(--cian); padding:26px 30px; box-shadow:0 18px 40px rgba(10,168,199,.15)" }, raiz);
+    el("div", { text: "DESPUÉS", style: "font-size:20px; font-weight:900; letter-spacing:.2em; color:var(--cian)" }, der);
+    const cuerpo = el("div", { style: "margin-top:16px; font-size:31px; font-weight:600; line-height:1.55" }, der);
+    fx.push(anim.aparecer(der, cuando(esc, esc.despues[0].cuando) - 0.4));
+    esc.despues.forEach((seg) => {
+      const s = el("span", { text: seg.texto + " ", style: `padding:0 3px; border-radius:6px; background-size:0% 100%; background-repeat:no-repeat; background-image:linear-gradient(${COLOR[seg.parte]}, ${COLOR[seg.parte]})` }, cuerpo);
+      const ts = cuando(esc, seg.cuando);
+      fx.push((t) => {
+        s.style.opacity = t >= ts - 0.15 ? 1 : 0.12;
+        const p = suave((t - ts) / 0.5);
+        s.style.backgroundSize = `${p * 100}% 100%`;
+        s.style.color = p > 0.5 ? "#fff" : "var(--tinta)";
+      });
+    });
+    // Etiquetas de las 4 partes, debajo
+    const fila = el("div", { style: "position:absolute; left:500px; top:490px; display:flex; gap:14px" }, raiz);
+    esc.despues.forEach((seg) => {
+      const e = el("div", { class: "pill", text: seg.parte, style: `position:static; background:${COLOR[seg.parte]}` }, fila);
+      fx.push(anim.aparecer(e, cuando(esc, seg.cuando) + 0.2));
+    });
+    return fx;
+  },
+
+  cierre(raiz, esc) {
+    const fx = [];
+    const ic = el("img", { src: L.icono(esc.icono), style: "position:absolute; left:930px; top:150px; width:220px; height:220px; border-radius:22%; box-shadow:0 30px 60px rgba(27,31,59,.18)" }, raiz);
+    const t = el("div", { class: "mano", style: "position:absolute; left:110px; top:120px; font-size:110px; line-height:1" }, raiz);
+    const s = el("span", { class: "escribe", text: esc.titulo }, t);
+    const tx = el("div", { text: esc.texto, style: "position:absolute; left:115px; top:265px; width:760px; font-size:38px; font-weight:700; line-height:1.3" }, raiz);
+    fx.push(anim.escribir(s, 0.1, 0.8), anim.aparecer(tx, 0.7), anim.aparecer(ic, 0.3), anim.flotar(ic));
+    const fila = el("div", { style: "position:absolute; left:115px; top:420px; display:flex; gap:16px" }, raiz);
+    esc.lista.forEach((p, i) => {
+      const e = el("div", { class: "pill", text: p, style: `position:static; font-size:26px; padding:10px 22px; background:${ORDEN[i]}` }, fila);
+      fx.push(anim.aparecer(e, 1.4 + i * 0.25));
+    });
+    return fx;
+  },
+};
+
+// Subtítulos: frases cortas armadas con el tiempo de cada palabra.
+// Frase por frase; una frase larga se parte en trozos parejos (de preferencia después de una coma).
+function frases(esc) {
+  const v = esc.voz, oraciones = [];
+  let actual = [];
+  for (const w of v.palabras) {
+    actual.push(w);
+    if (/[.:;?!]$/.test(w.p)) { oraciones.push(actual); actual = []; }
+  }
+  if (actual.length) oraciones.push(actual);
+  const out = [];
+  for (const o of oraciones) {
+    const largo = o.map((w) => w.p).join(" ").length, partes = Math.ceil(largo / 50);
+    let trozo = [];
+    for (const [k, w] of o.entries()) {
+      trozo.push(w);
+      const hecho = trozo.map((x) => x.p).join(" ").length, meta = largo / partes;
+      const quedan = o.length - k - 1;
+      if (quedan >= 2 && (hecho >= meta || (/,$/.test(w.p) && hecho >= meta * 0.6))) { out.push(trozo); trozo = []; }
+    }
+    if (trozo.length) out.push(trozo);
+  }
+  return out.map((ws) => ({ texto: ws.map((w) => w.p).join(" "), i: v.t0 + ws[0].i, f: v.t0 + ws.at(-1).f }));
+}
+
+window.cargar = async (datos) => {
+  await Promise.all([document.fonts.load('700 64px "Caveat"'), document.fonts.load('900 64px "Montserrat"'), document.fonts.load('600 27px "Montserrat"')]);
+  L = datos;
+  L.icono = (n) => `${datos.iconos}/${n}.webp`;
+  for (const esc of L.escenas) {
+    const raiz = el("div", { class: "escena", style: "opacity:0" }, document.getElementById("escenario"));
+    if (esc.tipo !== "clip" && esc.tipo !== "portada") el("img", { class: "marca", src: datos.marca }, raiz);
+    if (esc.tipo === "portada") el("img", { class: "marca", src: datos.marca, style: "height:44px; top:30px; right:36px" }, raiz);
+    capas.push({ esc, raiz, fx: ESCENAS[esc.tipo](raiz, esc), frases: frases(esc) });
+  }
+  await document.fonts.ready;
+  return true;
+};
+
+let clipActual = null;
+window.pintar = async (t) => {
+  const sub = document.getElementById("subtitulo"), clip = document.getElementById("clip");
+  let texto = null, cuadroClip = null;
+  for (const c of capas) {
+    const lt = t - c.esc.inicio, activa = lt >= 0 && lt < c.esc.dur;
+    // Entre escenas: la nueva entra en 0,3 s (la primera ya está completa en el cuadro 0).
+    const op = !activa ? 0 : c.esc.inicio === 0 ? 1 : suave(lt / 0.3);
+    c.raiz.style.opacity = op;
+    c.raiz.style.display = activa ? "block" : "none";
+    if (!activa) continue;
+    c.fx.forEach((f) => f(lt));
+    const fr = c.frases.find((x, i) => lt >= x.i - 0.05 && lt < (c.frases[i + 1]?.i ?? x.f + 0.6) - 0.05);
+    if (fr) texto = fr.texto;
+    if (c.esc.tipo === "clip") cuadroClip = Math.min(c.esc.cuadros.length - 1, Math.floor(lt * 30));
+    if (c.esc.tipo === "clip") clip.style.opacity = op;
+  }
+  sub.style.display = texto ? "block" : "none";
+  if (texto) sub.textContent = texto;
+  if (cuadroClip === null) clip.style.display = "none";
+  else {
+    clip.style.display = "block";
+    const src = L.escenas.find((e) => e.tipo === "clip").cuadros[cuadroClip];
+    if (clipActual !== src) { clip.src = src; clipActual = src; await clip.decode().catch(() => {}); }
+  }
+  return true;
+};
+</script>
+</body>
+</html>

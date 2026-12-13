@@ -1,0 +1,69 @@
+{
+  "titulo": "Cómo escribir un buen prompt",
+  "curso": "IA para tu negocio",
+  "voz": { "id": "x5IDPSl4ZUbhosMmVFTk", "nombre": "Lumina (ElevenLabs, español de Colombia)", "modelo": "eleven_multilingual_v2" },
+  "escenas": [
+    {
+      "id": "portada",
+      "tipo": "portada",
+      "titulo": "Cómo escribir un buen prompt",
+      "subtitulo": "Clase 1 · IA para tu negocio",
+      "icono": "ia",
+      "voz": "Hola. En esta clase vas a aprender a escribirle a la inteligencia artificial para que te responda lo que de verdad necesitas."
+    },
+    {
+      "id": "idea",
+      "tipo": "flujo",
+      "titulo": "¿Qué es un prompt?",
+      "pasos": [
+        { "texto": "Tu instrucción", "cuando": "instrucción" },
+        { "texto": "IA", "cuando": "IA" },
+        { "texto": "Respuesta", "cuando": "respuesta" }
+      ],
+      "nota": { "texto": "Instrucción vaga → respuesta vaga", "cuando": "vaga" },
+      "voz": "Un prompt es la instrucción que le das a la IA. Si la instrucción es vaga, la respuesta también lo será."
+    },
+    {
+      "id": "formula",
+      "tipo": "lista",
+      "titulo": "La fórmula de 4 partes",
+      "lista": [
+        { "texto": "Rol", "detalle": "quién debe ser", "cuando": "el rol" },
+        { "texto": "Tarea", "detalle": "qué debe hacer", "cuando": "la tarea" },
+        { "texto": "Contexto", "detalle": "para quién es y qué tener en cuenta", "cuando": "el contexto" },
+        { "texto": "Formato", "detalle": "cómo quieres la respuesta", "cuando": "el formato" }
+      ],
+      "voz": "Usa esta fórmula de cuatro partes. Primero, el rol: dile quién debe ser. Segundo, la tarea: qué quieres que haga. Tercero, el contexto: para quién es y qué debe tener en cuenta. Y cuarto, el formato: cómo quieres la respuesta."
+    },
+    {
+      "id": "clip",
+      "tipo": "clip",
+      "archivo": "stock/teclado-4k.mp4",
+      "credito": "Clip: Freepik (licencia Premium)",
+      "rotulo": "Ejemplo real",
+      "voz": "Veámoslo con un ejemplo real."
+    },
+    {
+      "id": "ejemplo",
+      "tipo": "comparar",
+      "titulo": "Antes y después",
+      "antes": { "texto": "Hazme un post de café.", "cuando": "hazme" },
+      "despues": [
+        { "texto": "Eres experto en marketing.", "parte": "Rol", "cuando": "eres experto" },
+        { "texto": "Escribe 3 ideas de post para Instagram", "parte": "Tarea", "cuando": "escribe tres" },
+        { "texto": "de una tienda de café en Medellín, para jóvenes.", "parte": "Contexto", "cuando": "de una tienda" },
+        { "texto": "Dámelas en una lista corta.", "parte": "Formato", "cuando": "dámelas" }
+      ],
+      "voz": "En lugar de escribir: hazme un post de café, escribe: eres experto en marketing; escribe tres ideas de post para Instagram de una tienda de café en Medellín, para jóvenes, y dámelas en una lista corta."
+    },
+    {
+      "id": "cierre",
+      "tipo": "cierre",
+      "titulo": "Tu turno",
+      "texto": "Escribe tu primer prompt con la fórmula y compáralo con el de antes.",
+      "lista": ["Rol", "Tarea", "Contexto", "Formato"],
+      "icono": "certificado",
+      "voz": "Ahora es tu turno: escribe tu primer prompt con la fórmula y compáralo con el que usabas antes."
+    }
+  ]
+}

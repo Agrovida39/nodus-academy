@@ -1,0 +1,126 @@
+// Arma el video de una clase «pizarra narrada»: la pizarra (pizarra.html) se pinta cuadro por cuadro con el tiempo de
+// cada palabra de la voz, los clips reales entran a pantalla completa y al final se une todo con la voz en un MP4.
+//
+//   node herramientas/pizarra/render.mjs <leccion.json> <carpeta de la voz> <carpeta de recursos> <salida.mp4> [--muestras]
+//
+// <carpeta de recursos>: donde están los clips que nombra la lección (los de stock no se suben al repositorio).
+// --muestras: además guarda una imagen de cada escena (a los tres cuartos), para revisar sin ver todo el video.
+// --solo-muestras: solo esas imágenes, sin armar el video (para ajustar el diseño rápido).
+import { spawn, spawnSync } from "node:child_process";
+import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright");
+const AQUI = dirname(fileURLToPath(import.meta.url));
+const FPS = 30;
+
+const [, , archivo, carpetaVoz, recursos, salida, ...resto] = process.argv;
+if (!salida) {
+  console.error("Uso: node render.mjs <leccion.json> <voz/> <recursos/> <salida.mp4> [--muestras]");
+  process.exit(1);
+}
+const muestras = resto.includes("--muestras") || resto.includes("--solo-muestras");
+const soloMuestras = resto.includes("--solo-muestras");
+const leccion = JSON.parse(readFileSync(resolve(archivo), "utf8"));
+const trabajo = join(dirname(resolve(salida)), ".pizarra-trabajo");
+rmSync(trabajo, { recursive: true, force: true });
+mkdirSync(trabajo, { recursive: true });
+
+const duracion = (f) => Number(spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f], { encoding: "utf8" }).stdout.trim());
+const ffmpeg = (args) => {
+  const r = spawnSync("ffmpeg", ["-y", "-v", "error", ...args], { encoding: "utf8" });
+  if (r.status !== 0) throw new Error(`ffmpeg: ${r.stderr}`);
+};
+
+// 1. Línea de tiempo: cada escena dura lo que dura su voz, con un respiro antes y después.
+let inicio = 0;
+const escenas = leccion.escenas.map((e, n) => {
+  const t = JSON.parse(readFileSync(join(carpetaVoz, `${e.id}.json`), "utf8"));
+  const audio = duracion(join(carpetaVoz, `${e.id}.mp3`));
+  const t0 = n === 0 ? 0.5 : 0.35;
+  let dur = t0 + audio + (n === leccion.escenas.length - 1 ? 1.6 : 0.7);
+  // Palabras con su tiempo (inicio de la primera letra y fin de la última).
+  const palabras = [];
+  let actual = null;
+  t.letras.forEach((c, i) => {
+    if (/\s/.test(c)) {
+      if (actual) palabras.push(actual);
+      actual = null;
+    } else if (!actual) actual = { p: c, i: t.inicio[i], f: t.fin[i] };
+    else {
+      actual.p += c;
+      actual.f = t.fin[i];
+    }
+  });
+  if (actual) palabras.push(actual);
+  const esc = { ...e, inicio, dur, voz: { t0, texto: t.texto, inicio: t.inicio, palabras } };
+  if (e.tipo === "clip") {
+    const fuente = join(recursos, e.archivo);
+    esc.dur = dur = Math.min(Math.max(dur, 4.5), duracion(fuente));
+    const dir = join(trabajo, `clip-${e.id}`);
+    mkdirSync(dir);
+    ffmpeg(["-i", fuente, "-t", String(dur + 0.2), "-vf", `scale=1920:1080:flags=lanczos,fps=${FPS}`, "-q:v", "3", join(dir, "%04d.jpg")]);
+    esc.cuadros = readdirSync(dir).sort().map((f) => pathToFileURL(join(dir, f)).href);
+  }
+  inicio += dur;
+  return esc;
+});
+const total = inicio;
+console.log(`Clase: ${leccion.titulo} · ${escenas.length} escenas · ${total.toFixed(1)} s`);
+
+// 2. Voz: cada escena en su lugar, con el volumen parejo.
+const entradas = escenas.flatMap((e) => ["-i", join(carpetaVoz, `${e.id}.mp3`)]);
+const filtros = escenas.map((e, k) => `[${k}:a]aresample=44100,aformat=channel_layouts=stereo,adelay=${Math.round(e.voz.t0 * 1000)}:all=1,apad=whole_dur=${e.dur.toFixed(3)}[a${k}]`);
+const audio = join(trabajo, "voz.m4a");
+if (!soloMuestras) ffmpeg([...entradas, "-filter_complex", `${filtros.join(";")};${escenas.map((_, k) => `[a${k}]`).join("")}concat=n=${escenas.length}:v=0:a=1,loudnorm=I=-16:TP=-1.5:LRA=11[voz]`, "-map", "[voz]", "-c:a", "aac", "-b:a", "160k", audio]);
+
+// 3. Pizarra cuadro por cuadro, directo al codificador.
+const navegador = await chromium.launch();
+const pagina = await navegador.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1.5 });
+const errores = [];
+pagina.on("pageerror", (e) => errores.push(String(e)));
+pagina.on("console", (m) => m.type() === "warning" && errores.push(m.text()));
+await pagina.goto(pathToFileURL(join(AQUI, "pizarra.html")).href);
+await pagina.evaluate((d) => window.cargar(d), {
+  curso: leccion.curso,
+  titulo: leccion.titulo,
+  escenas,
+  iconos: pathToFileURL(resolve(AQUI, "../../public/iconos")).href,
+  marca: pathToFileURL(resolve(AQUI, "../../public/brand/nodus-academy-ia.webp")).href,
+});
+
+if (soloMuestras) {
+  for (const f of [0, ...[...new Set(escenas.map((e) => Math.floor((e.inicio + e.dur * 0.75) * FPS)))]]) {
+    await pagina.evaluate((t) => window.pintar(t), f / FPS);
+    await pagina.screenshot({ path: join(dirname(resolve(salida)), `muestra-${String(f).padStart(4, "0")}.png`) });
+  }
+  await navegador.close();
+  if (errores.length) console.warn("Avisos de la pizarra:", errores);
+  rmSync(trabajo, { recursive: true, force: true });
+  console.log("Muestras listas.");
+  process.exit(0);
+}
+
+const video = join(trabajo, "pizarra.mp4");
+const cod = spawn("ffmpeg", ["-y", "-v", "error", "-f", "image2pipe", "-framerate", String(FPS), "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", video], { stdio: ["pipe", "inherit", "inherit"] });
+const cuadros = Math.ceil(total * FPS);
+const mitades = new Set(escenas.map((e) => Math.floor((e.inicio + e.dur * 0.75) * FPS)));
+for (let f = 0; f < cuadros; f++) {
+  await pagina.evaluate((t) => window.pintar(t), f / FPS);
+  const img = await pagina.screenshot({ type: "jpeg", quality: 92 });
+  if (!cod.stdin.write(img)) await new Promise((r) => cod.stdin.once("drain", r));
+  if (muestras && (f === 0 || mitades.has(f))) await pagina.screenshot({ path: join(dirname(resolve(salida)), `muestra-${String(f).padStart(4, "0")}.png`) });
+  if (f % (FPS * 10) === 0) process.stdout.write(`  ${Math.round((f / cuadros) * 100)} %\n`);
+}
+cod.stdin.end();
+await new Promise((r, x) => cod.on("close", (c) => (c === 0 ? r() : x(new Error(`ffmpeg salió con ${c}`)))));
+await navegador.close();
+if (errores.length) console.warn("Avisos de la pizarra:", errores);
+
+// 4. Unir imagen y voz.
+ffmpeg(["-i", video, "-i", audio, "-c:v", "copy", "-c:a", "copy", "-shortest", "-movflags", "+faststart", resolve(salida)]);
+rmSync(trabajo, { recursive: true, force: true });
+console.log(`Listo: ${resolve(salida)} (${duracion(resolve(salida)).toFixed(1)} s)`);

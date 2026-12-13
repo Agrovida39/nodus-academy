@@ -37,3 +37,8 @@ yarn-error.log*
 # Emulador de Firestore
 firebase-debug.log
 firestore-debug.log
+
+# Pizarra narrada: lo que se genera y los clips de stock
+herramientas/pizarra/salida/
+herramientas/pizarra/stock/
+.pizarra-trabajo/
