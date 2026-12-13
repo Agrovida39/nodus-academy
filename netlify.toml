@@ -9,3 +9,19 @@
 [build.environment]
   SECRETS_SCAN_OMIT_KEYS = "NEXT_PUBLIC_FIREBASE_API_KEY,NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,NEXT_PUBLIC_ACADEMIA_REAL,NODUS_PROJECT_ID,BUNNY_LIBRARY_ID"
   SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES = "AIzaSyDcBIkuVFs7SGyV4OLrkFC6GAAamF1InRo"
+
+# Ingreso con Google en el iPhone (Safari separa el almacenamiento entre sitios): la ventana de Google se sirve desde
+# este mismo dominio en vez de project-658171035605.firebaseapp.com. Se activa poniendo en Netlify
+# NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN = nodus-academy.netlify.app, después de autorizar en Google Cloud la dirección
+# https://nodus-academy.netlify.app/__/auth/handler.
+[[redirects]]
+  from = "/__/auth/*"
+  to = "https://project-658171035605.firebaseapp.com/__/auth/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/__/firebase/*"
+  to = "https://project-658171035605.firebaseapp.com/__/firebase/:splat"
+  status = 200
+  force = true
