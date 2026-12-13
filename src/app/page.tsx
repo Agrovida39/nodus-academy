@@ -111,7 +111,7 @@ export default function Home() {
           <div className="absolute inset-0 -z-10 bg-gradient-to-b from-noche-900/80 via-noche-900/75 to-noche-900" />
           <div className="mx-auto max-w-6xl px-5 pb-24 pt-40 md:pb-32 md:pt-52">
             <p className="inline-flex items-center gap-2 rounded-full border border-cian/40 bg-noche-900/60 px-4 py-1.5 text-xs font-bold uppercase tracking-[.2em] text-cian">
-              <span className="h-2 w-2 rounded-full bg-cian" /> Academia en construcción
+              <span className="h-2 w-2 rounded-full bg-cian" /> Laboratorio y academia
             </p>
             <h1 className="mt-6 max-w-4xl text-4xl font-black leading-[1.05] tracking-tight sm:text-6xl md:text-7xl">
               Aprende a implementar <span className="texto-marca">inteligencia artificial</span> en tu empresa
