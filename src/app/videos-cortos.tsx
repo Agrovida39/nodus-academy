@@ -9,18 +9,18 @@ type Video = { id: string; titulo: string; tema: string; src?: string };
 
 // Sin `src`, el video se sirve desde /videos/<id>.mp4 de este mismo sitio.
 const VIDEOS: Video[] = [
+  { id: "comercial-02-cerveza", titulo: "Comercial de cerveza", tema: "Bebidas" },
   { id: "agro-01-vende-desde-el-celular", titulo: "El agro vende desde el celular", tema: "Agro" },
+  { id: "restaurante-01-pizzeria", titulo: "Pizza al horno de leña", tema: "Restaurante" },
   { id: "innova-01-planos-a-realidad", titulo: "Planos que cobran vida", tema: "Propiedad raíz", src: `${INNOVA}/innova-01-planos-a-realidad.mp4` },
+  { id: "serie-02-accion", titulo: "Tráiler de una serie de acción", tema: "Serie" },
   { id: "comercial-01-arandanos", titulo: "Comercial de producto", tema: "Comercial" },
-  { id: "serie-01-amanecer", titulo: "Una serie hecha con IA", tema: "Serie" },
   { id: "raiz-01-casa-en-la-roca", titulo: "De lote a casa", tema: "Propiedad raíz" },
   { id: "agro-02-campo-en-familia", titulo: "El campo conectado", tema: "Agro" },
-  { id: "innova-07-habitat-ia", titulo: "Un asistente que responde día y noche", tema: "Asistente IA", src: `${INNOVA}/innova-07-habitat-ia.mp4` },
+  { id: "serie-01-amanecer", titulo: "Una serie hecha con IA", tema: "Serie" },
   { id: "fungi-01-bosque-de-hongos", titulo: "El bosque de los hongos", tema: "Hongos" },
-  { id: "raiz-02-la-casa-se-construye", titulo: "La casa se construye sola", tema: "Propiedad raíz" },
-  { id: "agro-03-ventas-en-datos", titulo: "Las ventas del agro en datos", tema: "Agro" },
+  { id: "innova-07-habitat-ia", titulo: "Un asistente que responde día y noche", tema: "Asistente IA", src: `${INNOVA}/innova-07-habitat-ia.mp4` },
   { id: "raiz-03-obra-en-el-cafetal", titulo: "Una obra en el cafetal", tema: "Propiedad raíz" },
-  { id: "innova-13-campanas", titulo: "Campañas armadas por IA", tema: "Mercadeo", src: `${INNOVA}/innova-13-campanas.mp4` },
 ];
 
 const GIRO = ["-rotate-2", "rotate-1", "-rotate-1", "rotate-2"];
