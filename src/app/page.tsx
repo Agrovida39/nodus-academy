@@ -137,7 +137,7 @@ export default function Home() {
               Lo que enseñamos ya funciona
             </p>
             <h2 className="mx-auto mb-8 mt-2 max-w-xl text-center text-2xl font-black tracking-tight md:text-3xl">
-              Mira la IA <span className="texto-marca">trabajando</span> en videos de 30 segundos
+              Agro, propiedad raíz, series y comerciales: <span className="texto-marca">todo hecho con IA</span>
             </h2>
             <VideosCortos />
           </div>
