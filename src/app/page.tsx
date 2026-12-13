@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { ListaDeEspera } from "./lista-de-espera";
+import { VideosCortos } from "./videos-cortos";
 
 type Caso = {
   nombre: string;
@@ -73,15 +74,15 @@ const PILARES = [
   },
 ];
 
-function Logo({ caso, grande = false }: { caso: Caso; grande?: boolean }) {
+function Logo({ caso }: { caso: Caso }) {
   return (
-    <div className={`flex items-center justify-center rounded-2xl bg-white ${grande ? "h-36 p-5" : "h-20 p-3"}`}>
+    <div className="flex h-36 items-center justify-center rounded-2xl bg-white p-5">
       <Image
         src={caso.logo.src}
         alt={`Logo de ${caso.nombre}`}
         width={caso.logo.ancho}
         height={caso.logo.alto}
-        sizes={grande ? "280px" : "160px"}
+        sizes="280px"
         className="max-h-full w-auto object-contain"
       />
     </div>
@@ -130,18 +131,15 @@ export default function Home() {
           </div>
         </section>
 
-        <section aria-label="Empresas donde ya lo implementamos" className="border-y border-white/10 bg-noche-950">
-          <div className="mx-auto max-w-6xl px-5 py-10">
+        <section aria-label="Videos cortos de IA en acción" className="border-y border-white/10 bg-noche-950">
+          <div className="mx-auto max-w-6xl px-5 pb-16 pt-10">
             <p className="text-center text-xs font-bold uppercase tracking-[.22em] text-white/60">
-              Lo que enseñamos ya funciona en
+              Lo que enseñamos ya funciona
             </p>
-            <ul className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-              {CASOS.map((c) => (
-                <li key={c.nombre}>
-                  <Logo caso={c} />
-                </li>
-              ))}
-            </ul>
+            <h2 className="mx-auto mb-8 mt-2 max-w-xl text-center text-2xl font-black tracking-tight md:text-3xl">
+              Mira la IA <span className="texto-marca">trabajando</span> en videos de 30 segundos
+            </h2>
+            <VideosCortos />
           </div>
         </section>
 
@@ -175,7 +173,7 @@ export default function Home() {
             <ul className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {CASOS.map((c) => (
                 <li key={c.nombre} className="flex flex-col rounded-3xl border border-white/10 bg-noche-800 p-5">
-                  <Logo caso={c} grande />
+                  <Logo caso={c} />
                   <h3 className="mt-5 text-xl font-extrabold">{c.nombre}</h3>
                   <p className="mt-2 flex-1 text-white/75">{c.queEs}</p>
                   {c.dominio && (
