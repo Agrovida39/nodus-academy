@@ -116,6 +116,14 @@ Variables en Netlify → Site configuration → Environment variables (los secre
 | `INNOVAPAY_API` | Opcional. Por defecto `https://innovaloft.com`. |
 | `NODUS_SITIO` | Opcional. Por defecto `https://nodus-academy.netlify.app` (a donde vuelve el estudiante tras pagar). |
 
+Videos protegidos con Bunny Stream (opcional; sin esto se pegan enlaces de YouTube o Vimeo):
+
+| Variable | Valor |
+| --- | --- |
+| `BUNNY_LIBRARY_ID` | ID de la biblioteca de video (Bunny → Stream → la biblioteca → API). |
+| `BUNNY_API_KEY` | API Key de esa biblioteca (misma pantalla). Secreta. |
+| `BUNNY_TOKEN_KEY` | Token Authentication Key (la biblioteca → Security). Con ella el enlace del reproductor vence. Secreta. |
+
 En InnovaPay, la URL del aviso es `https://nodus-academy.netlify.app/api/webhooks/innovapay`.
 
 Pruebas: `npm test` (corre las reglas y la base contra el emulador de Firestore).

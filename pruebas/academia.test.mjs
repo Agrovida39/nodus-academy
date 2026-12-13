@@ -191,6 +191,26 @@ test("pasar un curso a borrador lo saca del catálogo y del aula", async () => {
   await falla(comprar(db, ana, caro, null), /no está disponible/);
 });
 
+test("videos en Bunny: no se publica hasta que Bunny termine de procesarlos; el estudiante recibe un enlace firmado", async () => {
+  const guid = "0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0";
+  Object.assign(process.env, { BUNNY_LIBRARY_ID: "lib-9", BUNNY_TOKEN_KEY: "llave-token" });
+  let estado = "procesando";
+  const plataforma = { conectado: () => true, estados: async (ids) => Object.fromEntries(ids.map((i) => [i, { estado, progreso: 40, segundos: 0 }])) };
+  const { id } = await guardarCurso(db, null, { titulo: "Curso con Bunny", precio: 0, modulos: [{ nombre: "Uno" }], lecciones: [{ id: "b1", modulo: "Uno", titulo: "Clase 1", minutos: 5, video: `bunny:${guid}` }] });
+  await falla(cambiarEstado(db, id, "publicado", plataforma), /«Clase 1» todavía se está procesando en Bunny/);
+  estado = "error";
+  await falla(cambiarEstado(db, id, "publicado", plataforma), /falló en Bunny/);
+  await falla(cambiarEstado(db, id, "publicado", { conectado: () => false, estados: async () => ({}) }), /Bunny no está conectado/);
+  estado = "listo";
+  await cambiarEstado(db, id, "publicado", plataforma);
+  await inscribir(db, beto, id);
+  const url = new URL((await leccion(db, id, "b1", beto)).embed);
+  assert.equal(url.pathname, `/embed/lib-9/${guid}`);
+  assert.ok(url.searchParams.get("token") && Number(url.searchParams.get("expires")) > Date.now() / 1000, "el enlace va firmado y vence");
+  assert.ok(!(await aula(db, id, beto)).lessons.some((l) => JSON.stringify(l).includes(guid)), "el aula no deja ver el id del video");
+  await cambiarEstado(db, id, "borrador", plataforma);
+});
+
 test("súper admin: los números salen de la base", async () => {
   const r = await resumenAdmin(db);
   assert.deepEqual({ wallets: r.wallets, saldo: r.saldoEnWallets, recargas: r.recargas.n, recargado: r.recargas.total, ventas: r.ventas, publicados: r.cursosPublicados }, { wallets: 2, saldo: 100_000, recargas: 2, recargado: 250_000, ventas: { n: 1, total: 150_000, paraAliados: 60_000 }, publicados: 2 });

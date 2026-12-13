@@ -9,8 +9,9 @@
 import { randomBytes } from "node:crypto";
 import { AggregateField, FieldValue, type DocumentData, type Firestore, type Query } from "firebase-admin/firestore";
 import type { Aula, Catalogo, CobroCreado, CursoReal, EstadoPago, Leccion, MiCurso, MovimientoReal, WalletReal } from "../lib/nodus.ts";
+import { bunny, reproductorBunny, type PlataformaVideo } from "./bunny.ts";
 import type { Pasarela } from "./innovapay.ts";
-import { accesoDe, aConfig, errorRecarga, ErrorAcademia, faltaParaPublicar, incrustar, limpiarCurso, ofertas, pesos, planCompra, precioCompleto, puedeVer, SIN_ACCESO, type ConfigWallet, type CursoGuardado, type LeccionBase } from "./reglas.ts";
+import { accesoDe, aConfig, errorRecarga, ErrorAcademia, faltaParaPublicar, incrustar, limpiarCurso, videoBunny, ofertas, pesos, planCompra, precioCompleto, puedeVer, SIN_ACCESO, type ConfigWallet, type CursoGuardado, type LeccionBase } from "./reglas.ts";
 import type { Usuario } from "./sesion.ts";
 
 const num = (v: unknown) => Math.max(0, Math.round(Number(v)) || 0);
@@ -165,7 +166,9 @@ export async function leccion(db: Firestore, cursoId: string, leccionId: string,
   if (!l) throw new ErrorAcademia("Ese video no existe en este curso.", null, 404);
   if (!puedeVer(a, l)) throw new ErrorAcademia("Desbloquea el curso para ver este video.", { code: "bloqueado" }, 403);
   const v = (await cursoRef(db, cursoId).collection("privado").doc("videos").get()).data();
-  return { id: l.id, title: l.titulo, module: l.modulo, embed: incrustar(v?.videos?.[l.id]), resources: [] };
+  const guardado = v?.videos?.[l.id];
+  const enBunny = videoBunny(guardado);
+  return { id: l.id, title: l.titulo, module: l.modulo, embed: enBunny ? reproductorBunny(enBunny) : incrustar(guardado), resources: [] };
 }
 
 export async function marcarVista(db: Firestore, u: Usuario, cursoId: string, leccionId: string, vista: boolean) {
@@ -257,10 +260,20 @@ export async function guardarCurso(db: Firestore, id: string | null, datos: unkn
   return { id: ref.id, falta };
 }
 
-export async function cambiarEstado(db: Firestore, id: string, estado: "publicado" | "borrador") {
+export async function cambiarEstado(db: Firestore, id: string, estado: "publicado" | "borrador", videos: PlataformaVideo = bunny) {
   const lista = (await cursosAdmin(db)).find((c) => c.id === id);
   if (!lista) throw new ErrorAcademia("Ese curso no existe.", null, 404);
   if (estado === "publicado" && lista.falta.length) throw new ErrorAcademia(`Todavía no se puede publicar. ${lista.falta[0]}`, { falta: lista.falta });
+  if (estado === "publicado") {
+    // Los videos subidos a Bunny tienen que estar procesados antes de publicar.
+    const enBunny = lista.lecciones.map((l) => ({ l, guid: videoBunny(lista.videos[l.id]) })).filter((x): x is { l: LeccionBase; guid: string } => Boolean(x.guid));
+    if (enBunny.length) {
+      if (!videos.conectado()) throw new ErrorAcademia("Este curso tiene videos subidos a Bunny, pero Bunny no está conectado.", { code: "sin_bunny" }, 503);
+      const est = await videos.estados(enBunny.map((x) => x.guid));
+      const falta = enBunny.filter((x) => est[x.guid]?.estado !== "listo").map((x) => `El video «${x.l.titulo}» ${est[x.guid]?.estado === "error" ? "falló en Bunny: súbelo de nuevo" : "todavía se está procesando en Bunny"}.`);
+      if (falta.length) throw new ErrorAcademia(`Todavía no se puede publicar. ${falta[0]}`, { falta });
+    }
+  }
   await cursoRef(db, id).update({ estado, actualizadoMs: Date.now() });
   return { ok: true, estado };
 }

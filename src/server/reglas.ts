@@ -125,6 +125,11 @@ export function planCompra(e: { titulo: string; precio: number; lecciones: Lecci
 }
 
 /** Dirección para ver el video dentro de la página (YouTube y Vimeo); cualquier otro enlace https se usa tal cual. */
+/** Un video subido a Bunny se guarda como «bunny:<id>». Devuelve el id, o null si no es uno. */
+export function videoBunny(v: unknown): string | null {
+  return typeof v === "string" ? (/^bunny:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(v)?.[1]?.toLowerCase() ?? null) : null;
+}
+
 export function incrustar(url: unknown): string | null {
   if (typeof url !== "string" || !/^https:\/\//i.test(url)) return null;
   let u: URL;
@@ -186,7 +191,7 @@ export function limpiarCurso(x: unknown): CursoGuardado {
     const modulo = texto(y.modulo, 100);
     if (!modulos.some((m) => m.nombre === modulo)) throw new ErrorAcademia(`El video «${t}» está en un módulo que no existe.`);
     const video = texto(y.video, 500);
-    if (video && !incrustar(video)) throw new ErrorAcademia(`El enlace del video «${t}» no es válido: debe empezar por https://.`);
+    if (video && !incrustar(video) && !videoBunny(video)) throw new ErrorAcademia(`El enlace del video «${t}» no es válido: debe empezar por https://.`);
     if (video) videos[id] = video;
     lecciones.push({ id, modulo, titulo: t, minutos: Math.min(600, Math.max(0, Math.round(Number(y.minutos)) || 0)), gratis: y.gratis === true });
   }

@@ -7,6 +7,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
 import { pesos, RUTAS } from "@/lib/academia";
 import { api, ErrorApi } from "@/lib/nodus";
+import { CampoVideo } from "./video";
 
 type Cobro = { ref: string; email: string; valor: number; estado: string; creadoMs: number };
 type Resumen = {
@@ -303,12 +304,22 @@ function Editor({ inicial, estado, volver, guardado }: { inicial: Form; estado: 
   const [aviso, setAviso] = useState<{ texto: string; lista?: string[]; malo?: boolean } | null>(null);
   const [publicado, setPublicado] = useState(estado === "publicado");
 
-  const poner = (cambio: Partial<Form>) => {
-    setF((x) => ({ ...x, ...cambio }));
+  // Los cambios se aplican sobre el formulario más reciente: una subida que termina tarde no borra lo editado mientras tanto.
+  const poner = (cambio: Partial<Form> | ((x: Form) => Partial<Form>)) => {
+    setF((x) => ({ ...x, ...(typeof cambio === "function" ? cambio(x) : cambio) }));
     setCambios(true);
   };
-  const ponerModulo = (clave: string, cambio: Partial<ModuloForm>) => poner({ modulos: f.modulos.map((m) => (m.clave === clave ? { ...m, ...cambio } : m)) });
-  const ponerVideo = (clave: string, id: string, cambio: Partial<VideoForm>) => ponerModulo(clave, { videos: f.modulos.find((m) => m.clave === clave)!.videos.map((v) => (v.id === id ? { ...v, ...cambio } : v)) });
+  const ponerModulo = (clave: string, cambio: Partial<ModuloForm>) => poner((x) => ({ modulos: x.modulos.map((m) => (m.clave === clave ? { ...m, ...cambio } : m)) }));
+  const ponerVideo = (clave: string, id: string, cambio: Partial<VideoForm>) =>
+    poner((x) => ({ modulos: x.modulos.map((m) => (m.clave === clave ? { ...m, videos: m.videos.map((v) => (v.id === id ? { ...v, ...cambio } : v)) } : m)) }));
+
+  // ¿Se pueden subir videos a Bunny? Si no, el editor solo pide enlaces.
+  const [bunny, setBunny] = useState(false);
+  useEffect(() => {
+    api<{ conectado: boolean }>("admin/videos")
+      .then((r) => setBunny(r.conectado))
+      .catch(() => setBunny(false));
+  }, []);
 
   async function guardar() {
     setOcupado(true);
@@ -396,7 +407,7 @@ function Editor({ inicial, estado, volver, guardado }: { inicial: Form; estado: 
 
       <h3 className="mt-6 text-lg font-extrabold">Módulos y videos</h3>
       <p className="mt-1 text-sm text-white/60">
-        Pega el enlace de YouTube (oculto) o Vimeo de cada video. El curso se vende completo: los módulos solo ordenan los videos.
+        {bunny ? "Sube cada video a Bunny (protegido: solo se ve dentro de Nodus) o pega un enlace de YouTube o Vimeo." : "Pega el enlace de YouTube (oculto) o Vimeo de cada video. Para subir videos protegidos, conecta Bunny."} El curso se vende completo: los módulos solo ordenan los videos.
       </p>
       <div className="mt-3 space-y-3">
         {f.modulos.map((m, i) => (
@@ -421,10 +432,16 @@ function Editor({ inicial, estado, volver, guardado }: { inicial: Form; estado: 
                     Video {j + 1}
                     <input className={campo} value={v.titulo} onChange={(e) => ponerVideo(m.clave, v.id, { titulo: e.target.value })} placeholder="Título del video" />
                   </label>
-                  <label className="grid gap-1 text-xs font-bold text-white/70">
-                    Enlace del video
-                    <input className={campo} value={v.video} onChange={(e) => ponerVideo(m.clave, v.id, { video: e.target.value })} placeholder="https://youtu.be/…" />
-                  </label>
+                  <CampoVideo
+                    id={v.id}
+                    valor={v.video}
+                    titulo={v.titulo}
+                    conectado={bunny}
+                    cambiar={(video) => ponerVideo(m.clave, v.id, { video })}
+                    duracion={(min) => {
+                      if (!Number(v.minutos)) ponerVideo(m.clave, v.id, { minutos: String(min) });
+                    }}
+                  />
                   <label className="grid gap-1 text-xs font-bold text-white/70">
                     Minutos
                     <input className={campo} inputMode="numeric" value={v.minutos} onChange={(e) => ponerVideo(m.clave, v.id, { minutos: e.target.value })} />
@@ -434,7 +451,7 @@ function Editor({ inicial, estado, volver, guardado }: { inicial: Form; estado: 
                     Gratis
                   </label>
                   <button onClick={() => ponerModulo(m.clave, { videos: m.videos.filter((x) => x.id !== v.id) })} className="rounded-xl border border-white/15 px-3 py-2.5 text-sm font-bold text-white/70">
-                    Quitar
+                    Quitar video
                   </button>
                 </li>
               ))}
