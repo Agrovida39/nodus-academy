@@ -32,6 +32,7 @@ const ACCION: Record<string, string> = {
   guardar_guion: "Guardó un guion",
   revisar_guion: "Revisó un guion",
   crear_preguntas: "Creó las preguntas de práctica",
+  crear_imagen: "Creó una ilustración",
   aprendizaje: "Revisó cuánto se aprende",
   aprobar_guion: "Aprobó un guion",
   elegir_voz: "Cambió la voz",

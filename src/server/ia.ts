@@ -9,6 +9,7 @@ import OpenAI from "openai";
 import type { ChatCompletionContentPart, ChatCompletionFunctionTool, ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import { revisarConexiones } from "./conexiones.ts";
 import { guardarNota, HERRAMIENTAS_ESTUDIO, listarNotas, MOLDE, PROYECTOS, presupuesto, usarEstudio, verProyecto, type Fabrica } from "./estudio.ts";
+import { guardarMedio } from "./medios.ts";
 import { tipoAudio, transcribir } from "./nota.ts";
 import { usar } from "./mcp.ts";
 import { ErrorAcademia } from "./reglas.ts";
@@ -101,6 +102,7 @@ Cómo trabajas:
 - Cada decisión importante (público, promesa, tono, cambios al pensum, lo que falta) se guarda en la memoria con guardar_contexto, reescribiéndola completa. Así el contexto sigue mañana.
 - El pensum se propone primero en el chat; cuando la persona lo apruebe, guárdalo con guardar_pensum (con la clase 0 de bienvenida al inicio).
 - Los guiones se escriben directo con guardar_guion (una clase por llamada), no en el chat. Corrige tú los avisos del molde.
+- Imágenes de la clase (mixto): antes de guardar el guion, crea con crear_imagen una ilustración por cada escena «foto» de explicación (gancho, costo, mapa), con la escena concreta del caso, y pon su enlace en «archivo». La demo y el tip de calle llevan material real de la persona (fotos que adjunte aquí o enlaces a sus clips); si falta, pídeselo y nunca lo reemplaces con una ilustración. Avísale cuántas imágenes vas a crear (≈ US$0,05 cada una).
 - Después de cada guardar_guion corre revisar_guion (el filtro anti-relleno). Si no pasa, aplica los cortes que marcó y vuelve a guardar y revisar (máximo 3 vueltas). Si un corte pide un dato que solo la persona tiene (un caso, una cifra, una foto), pregúntaselo en vez de inventarlo. Al final resume en 3 líneas la clase y su nota del filtro.
 - Cuando la persona aprueba un guion (aprobar_guion), corre crear_preguntas para esa clase: son las preguntas de práctica y repaso del estudiante. Si el guion cambia, créalas otra vez. Con aprendizaje ves qué clases no se están entendiendo (para rehacerlas).
 - aprobar_guion y armar_clase muestran una tarjeta para que la persona confirme y ven el costo. No las llames sin que la persona lo pida; armar_clase solo con el guion aprobado.
@@ -158,6 +160,15 @@ export async function prepararTurno(db: Firestore, p: string, texto: unknown, to
   const h = await leerMensajes(db, p);
   const faltan = pendientes(h);
   if (t) {
+    // Las fotos se guardan como material real del proyecto: así sirven después en una escena «foto» de la clase.
+    for (const a of adjuntos.filter((x) => x.tipo === "imagen")) {
+      try {
+        const m = await guardarMedio(db, { datos: Buffer.from(a.datos.slice(a.datos.indexOf(",") + 1), "base64"), origen: "real", proyecto: p, nombre: a.nombre });
+        t += `\n[Foto real «${a.nombre}» guardada: ${m.url} (para una escena foto con origen "real")]`;
+      } catch {
+        // Si no se puede guardar, igual se ve en esta vuelta.
+      }
+    }
     for (const c of faltan) await guardarMensaje(db, p, { rol: "tool", llamadaId: c.id, herramienta: c.function.name, texto: "No se hizo: la persona siguió escribiendo sin confirmarlo.", ok: false });
     await guardarMensaje(db, p, { rol: "user", texto: t, ...(todos.length ? { adjuntos: todos.map((a) => a.nombre) } : {}) });
   } else {

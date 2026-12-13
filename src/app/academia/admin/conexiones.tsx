@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, ErrorApi } from "@/lib/nodus";
 
 type Conexion = { id: string; nombre: string; para: string; variable: string; estado: "ok" | "falta" | "error"; detalle: string };
-type Vista = { conexiones: Conexion[]; consumoIa: { mes: string; tokensEntrada: number; tokensSalida: number; vueltas: number } };
+type Vista = { conexiones: Conexion[]; consumoIa: { mes: string; tokensEntrada: number; tokensSalida: number; vueltas: number; imagenes?: number } };
 
 const COLOR = { ok: "border-emerald-300/50 text-emerald-200", falta: "border-amber-300/50 text-amber-200", error: "border-rose-300/50 text-rose-200" };
 const TEXTO = { ok: "Conectado", falta: "Falta", error: "Falla" };
@@ -58,7 +58,7 @@ export function Conexiones() {
         <div className="mt-4 rounded-2xl border border-white/10 bg-noche-800 p-4 text-sm text-white/80">
           <p className="font-bold text-white">Consumo de Nodus IA en {v.consumoIa.mes}</p>
           <p className="mt-1">
-            {v.consumoIa.vueltas.toLocaleString("es-CO")} respuestas · {v.consumoIa.tokensEntrada.toLocaleString("es-CO")} tokens de entrada · {v.consumoIa.tokensSalida.toLocaleString("es-CO")} de salida
+            {v.consumoIa.vueltas.toLocaleString("es-CO")} respuestas · {v.consumoIa.tokensEntrada.toLocaleString("es-CO")} tokens de entrada · {v.consumoIa.tokensSalida.toLocaleString("es-CO")} de salida{v.consumoIa.imagenes ? ` · ${v.consumoIa.imagenes} ilustraciones` : ""}
           </p>
         </div>
       )}

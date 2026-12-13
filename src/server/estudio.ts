@@ -20,7 +20,7 @@ export const ESCENAS: Record<string, string> = {
   flujo: "titulo, pasos [2-4 × {texto, cuando, icono?}], nota? {texto, cuando}",
   lista: "titulo, lista [2-4 × {texto, detalle, cuando}]",
   clip: "archivo (enlace https a un clip propio o de stock con licencia; sin él sale una tarjeta), credito, rotulo, icono?",
-  foto: "archivo (enlace https a una foto real JPG, PNG o WebP: la obra, el edificio, el negocio), pie (qué se ve, corto), rotulo? («Tip de calle»), credito?",
+  foto: "archivo (enlace https a una imagen JPG, PNG o WebP: una foto real o una ilustración de crear_imagen), origen (real|ia; las de crear_imagen quedan «ia» solas y llevan el crédito «Ilustración hecha con IA»), pie (qué se ve, corto), puntos? [hasta 3 × {texto, cuando}] (notas que aparecen sobre la imagen), rotulo? (en la etapa calle: «Tip de calle»), credito?",
   comparar: "titulo, antes {texto, cuando}, despues [{texto, parte (Rol|Tarea|Contexto|Formato), cuando}]",
   chat: "titulo, mensajes [{de: tu|ia, texto o lineas[], cuando}] (ejemplo real de una conversación con la IA)",
   resumen: "titulo, puntos [3 × {texto, cuando}]",
@@ -34,11 +34,11 @@ export const ICONOS = ["agentes", "avatares", "campanas", "candado", "certificad
  * los tipos de esa etapa.
  */
 export const ETAPAS = [
-  { id: "gancho", nombre: "Gancho de resultado", tipos: ["portada", "objetivo"], que: "al grano, qué vas a lograr hoy, sin saludos largos (máx. 30 s)" },
-  { id: "costo", nombre: "El costo de hacerlo mal", tipos: ["comparar", "lista"], que: "el error común y cuánto tiempo o plata cuesta (antes vs. después)" },
-  { id: "mapa", nombre: "El mapa en 3 pasos", tipos: ["flujo", "lista"], que: "el método en 3 o 4 pasos, sin relleno" },
-  { id: "demo", nombre: "Demo real", tipos: ["clip", "chat"], que: "cómo se hace de verdad: grabación de pantalla (clip) o una conversación real con la IA (chat). Es lo que justifica el precio" },
-  { id: "calle", nombre: "Tip de calle", tipos: ["foto", "clip"], que: "una lección real de sus obras, edificios o negocios, con foto o clip real" },
+  { id: "gancho", nombre: "Gancho de resultado", tipos: ["portada", "objetivo", "foto"], que: "al grano, qué vas a lograr hoy, sin saludos largos (máx. 30 s)" },
+  { id: "costo", nombre: "El costo de hacerlo mal", tipos: ["comparar", "lista", "foto"], que: "el error común y cuánto tiempo o plata cuesta (antes vs. después)" },
+  { id: "mapa", nombre: "El mapa en 3 pasos", tipos: ["flujo", "lista", "foto"], que: "el método en 3 o 4 pasos, sin relleno" },
+  { id: "demo", nombre: "Demo real", tipos: ["clip", "chat", "foto"], que: "cómo se hace de verdad: grabación de pantalla (clip), una conversación real con la IA (chat) o una foto real del paso. Es lo que justifica el precio: nunca una ilustración" },
+  { id: "calle", nombre: "Tip de calle", tipos: ["foto", "clip"], que: "una lección real de sus obras, edificios o negocios, con foto o clip REAL (nunca una ilustración)" },
   { id: "accion", nombre: "Acción y puente", tipos: ["resumen", "cierre"], que: "una tarea de hoy (15 min) y el adelanto de la siguiente clase; termina en «cierre»" },
 ] as const;
 const ETAPA = new Map<string, (typeof ETAPAS)[number]>(ETAPAS.map((e) => [e.id, e]));
@@ -52,6 +52,13 @@ ${ETAPAS.map((e, i) => `  ${i + 1}) ${e.id} — ${e.nombre}: ${e.que}. Escenas: 
 - Regla 70/30: el contenido sale de la experiencia real de la persona, no de la IA. Si mandó una nota de voz
   (ver_nota), el guion se arma con SUS cifras, errores y casos; el tip de calle sale de ahí y nunca se inventa. Si no
   hay material real para la demo o el tip, pídeselo (un enlace https de la grabación de pantalla o de la foto).
+- Imágenes (mixto, IA + realidad): las etapas que explican (gancho, costo, mapa) se ilustran con crear_imagen: una
+  escena «foto» con la ilustración, «pie» corto y «puntos» que señalan lo que dice la voz. Una imagen detallada por
+  idea, del mismo estilo en todo el curso; describe la escena concreta del caso (quién, dónde, qué pasa), sin texto
+  dentro de la imagen. La demo y el tip de calle son SIEMPRE material real (foto o clip de la persona, o grabación de
+  pantalla): una ilustración nunca se presenta como foto real, y lo técnico exacto (una herramienta, un defecto, un
+  resultado) va con foto real. Las fotos que la persona adjunta en el chat quedan guardadas con su enlace: úsalas.
+  Antes de armar la clase, dile qué escenas son ilustración y qué material real falta.
 - «voz» es lo que dice el narrador en esa escena, en español de Colombia, de tú, frases cortas. Cada «cuando» es una
   frase EXACTA que dice la voz de esa escena: en ese momento aparece el elemento en la pizarra.
 Escenas: ${Object.entries(ESCENAS)
@@ -106,6 +113,13 @@ export function limpiarGuion(v: unknown): { escenas: Escena[]; avisos: string[];
     while (ids.has(id)) id = `${id}-${i + 1}`;
     ids.add(id);
     const etapa = texto(e.etapa, 20).toLowerCase();
+    if (tipo === "foto") {
+      // Una foto es real salvo que se diga lo contrario; las de crear_imagen las marca guardarGuion como «ia».
+      e.origen = e.origen === "ia" ? "ia" : "real";
+      if (e.rotulo === undefined) e.rotulo = etapa === "calle" || !etapa ? "Tip de calle" : "";
+      if (e.origen === "ia" && !texto(e.credito, 80)) e.credito = "Ilustración hecha con IA";
+      if (e.puntos !== undefined) e.puntos = Array.isArray(e.puntos) ? e.puntos.slice(0, 3).map((x) => ({ texto: texto((x as { texto?: unknown })?.texto, 90), cuando: texto((x as { cuando?: unknown })?.cuando, 120) })).filter((x) => x.texto) : [];
+    }
     return { ...e, id, tipo, voz, ...(etapa ? { etapa } : {}) } as Escena;
   });
   const avisos: string[] = [];
@@ -142,6 +156,7 @@ export function limpiarGuion(v: unknown): { escenas: Escena[]; avisos: string[];
       case "foto":
         if (!/^https:\/\//.test(String(e.archivo ?? ""))) falta("sin un enlace https a la foto real sale como tarjeta con el pie");
         if (!lleno(e.pie)) falta("falta el pie de foto (qué se ve)");
+        if (e.origen === "ia" && (e.etapa === "demo" || e.etapa === "calle")) falta(`en la etapa «${e.etapa}» va material real (foto o clip de la persona), no una ilustración con IA`);
         break;
       case "comparar":
         if (!lleno((e.antes as { texto?: unknown } | undefined)?.texto)) falta("falta el «antes»");
@@ -375,13 +390,27 @@ async function tocar(db: Firestore, id: string, datos: Record<string, unknown> =
   await r.set({ ...datos, actualizadoMs: Date.now() }, { merge: true });
 }
 
+/** Las imágenes nuestras dicen su origen de verdad (una ilustración de crear_imagen no puede pasar por foto real). */
+async function marcarOrigen(db: Firestore, escenas: unknown) {
+  if (!Array.isArray(escenas)) return escenas;
+  const { origenDe } = await import("./medios.ts");
+  return Promise.all(
+    escenas.map(async (x) => {
+      const e = (x ?? {}) as Record<string, unknown>;
+      if (e.tipo !== "foto" || typeof e.archivo !== "string") return x;
+      const origen = await origenDe(db, e.archivo.trim());
+      return origen ? { ...e, origen } : x;
+    }),
+  );
+}
+
 export async function guardarGuion(db: Firestore, proyecto: string, claseId: unknown, escenas: unknown) {
   const p = await verProyecto(db, proyecto);
   const id = texto(claseId, 40).toLowerCase();
   const clase = p.clases.find((c) => c.id === id);
   if (!clase) throw new ErrorAcademia(`La clase «${id}» no está en el pensum. Guarda primero el pensum con esa clase.`);
   if (clase.estado === "en_fabrica") throw new ErrorAcademia("Esa clase se está armando en la fábrica: espera a que termine.");
-  const g = limpiarGuion(escenas);
+  const g = limpiarGuion(await marcarOrigen(db, escenas));
   await ref(db, proyecto).collection("clases").doc(id).set({ escenas: g.escenas, avisos: g.avisos, caracteres: g.caracteres, estado: "guion", actualizadoMs: Date.now() }, { merge: true });
   await tocar(db, proyecto);
   return { clase: id, escenas: g.escenas.length, avisos: g.avisos, minutos: Number((g.caracteres / 15 / 60).toFixed(1)), costoVoz: costoVoz(p.voz, g.caracteres) };
@@ -465,6 +494,11 @@ export const HERRAMIENTAS_ESTUDIO: HerramientaEstudio[] = [
     parameters: obj({ ...PROYECTO, clase: { type: "string" }, escenas: { type: "array", items: { type: "object", description: "{ id, etapa (gancho|costo|mapa|demo|calle|accion; la bienvenida no lleva), tipo, voz, ...campos del tipo }" } } }, ["clase", "escenas"]),
   },
   {
+    name: "crear_imagen",
+    description: "Crea con IA una ilustración detallada (16:9, estilo de la casa, sin texto dentro) para una escena «foto» de explicación (gancho, costo o mapa), y devuelve su enlace para «archivo». Describe la escena concreta: quién, dónde, qué pasa, qué objeto se ve. Nunca para la demo ni el tip de calle (eso es material real). Cuesta ≈ US$0,04–0,07 por imagen.",
+    parameters: obj({ ...PROYECTO, descripcion: { type: "string" }, nombre: { type: "string", description: "Nombre corto, p. ej. «1-1 gancho»." } }, ["descripcion"]),
+  },
+  {
     name: "crear_preguntas",
     description: "Saca 3 preguntas de práctica de aplicación (un caso y qué hacer, 4 opciones y la explicación) del guion de una clase. El estudiante las responde al terminar la clase y le vuelven en repaso a los 2, 7, 21 y 60 días; sus respuestas miden qué tanto se aprende la clase. Córrelo después de aprobar_guion (y otra vez si el guion cambia). Cuesta unos centavos de OpenAI.",
     parameters: obj({ ...PROYECTO, clase: { type: "string" } }, ["clase"]),
@@ -526,6 +560,12 @@ export async function usarEstudio(db: Firestore, nombre: string, a: Record<strin
       return notaDesdeEnlace(db, p, a.url, a.nombre);
     case "guardar_guion":
       return guardarGuion(db, p, a.clase, a.escenas);
+    case "crear_imagen": {
+      if (!(await ref(db, p).get()).exists) throw new ErrorAcademia("Ese proyecto no existe.", null, 404);
+      const { crearImagen } = await import("./medios.ts");
+      const r = await crearImagen(db, p, a.descripcion, a.nombre);
+      return { ...r, uso: "Ponla en una escena foto: archivo = url (queda con origen «ia»)." };
+    }
     case "crear_preguntas": {
       const { crearPreguntas } = await import("./practica.ts");
       return crearPreguntas(db, p, a.clase);

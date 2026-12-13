@@ -77,6 +77,6 @@ export async function revisarConexiones(db: Firestore) {
       .then((s) => s.data() ?? {})
       .catch(() => ({})),
   ]);
-  const c = consumo as { entrada?: number; salida?: number; vueltas?: number };
-  return { conexiones: lista, consumoIa: { mes, tokensEntrada: c.entrada ?? 0, tokensSalida: c.salida ?? 0, vueltas: c.vueltas ?? 0 } };
+  const c = consumo as { entrada?: number; salida?: number; vueltas?: number; imagenes?: number };
+  return { conexiones: lista, consumoIa: { mes, tokensEntrada: c.entrada ?? 0, tokensSalida: c.salida ?? 0, vueltas: c.vueltas ?? 0, imagenes: c.imagenes ?? 0 } };
 }
