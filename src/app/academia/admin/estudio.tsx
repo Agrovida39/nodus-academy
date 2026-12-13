@@ -10,7 +10,7 @@ import { api, apiFlujo, ErrorApi } from "@/lib/nodus";
 type Llamada = { id: string; function: { name: string; arguments: string }; confirmar?: boolean };
 type Mensaje = { id: string; rol: "user" | "assistant" | "tool"; texto: string; llamadas?: Llamada[]; llamadaId?: string; herramienta?: string; ok?: boolean; adjuntos?: string[] };
 type ProyectoLista = { id: string; titulo: string; modulos: number; clases: number; cursoId: string | null };
-type Clase = { id: string; modulo: string; titulo: string; estado: string; escenas: number; avisos: string[]; video: string | null };
+type Clase = { id: string; modulo: string; titulo: string; estado: string; escenas: number; avisos: string[]; video: string | null; detalle?: string };
 type Proyecto = { id: string; titulo: string; contexto: string; voz: { proveedor: string; id: string; nombre: string }; cursoId: string | null; pensum: { modulos: { titulo: string; clases: { id: string }[] }[] } | null; clases: Clase[] };
 type Vista = { proyectos: ProyectoLista[]; proyecto: Proyecto; mensajes: Mensaje[]; conIa: boolean };
 type Evento = { t: "text"; v: string } | { t: "tool"; name: string } | { t: "done"; mensaje: { texto: string; llamadas: Llamada[] } } | { t: "error"; message: string };
@@ -123,6 +123,17 @@ export function NodusIA() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- los datos llegan del servidor
     cargar(proyecto);
   }, [cargar, proyecto]);
+  // Mientras una clase está en la fábrica, el panel se pone al día solo cada 30 s.
+  const enFabrica = Boolean(vista?.proyecto?.clases.some((c) => c.estado === "en_fabrica"));
+  useEffect(() => {
+    if (!enFabrica || ocupado) return;
+    const t = setInterval(() => {
+      api<Vista>(`admin/ia?proyecto=${encodeURIComponent(proyecto)}`)
+        .then((v) => setVista(v))
+        .catch(() => undefined);
+    }, 30_000);
+    return () => clearInterval(t);
+  }, [enFabrica, ocupado, proyecto]);
   useEffect(() => {
     fin.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [lista, enVivo, tarjeta]);
@@ -426,6 +437,8 @@ export function NodusIA() {
                       <div key={c.id} className="mt-1 pl-3 text-sm">
                         <span className="text-white/80">{c.titulo}</span> <span className={`text-xs font-bold ${ESTADO_CLASE[c.estado] ?? "text-white/50"}`}>· {c.estado.replace("_", " ")}</span>
                         {c.avisos.length > 0 && <p className="text-xs text-amber-200/80">⚠ {c.avisos.length} aviso(s) del molde</p>}
+                        {c.estado === "error" && c.detalle && <p className="text-xs text-rose-200/80">✖ {c.detalle}</p>}
+                        {c.estado === "en_fabrica" && <p className="text-xs text-violet-200/70">Armándose: tarda entre 5 y 15 minutos.</p>}
                       </div>
                     ))}
                 </div>

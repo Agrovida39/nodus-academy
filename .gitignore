@@ -42,3 +42,6 @@ firestore-debug.log
 herramientas/pizarra/salida/
 herramientas/pizarra/stock/
 .pizarra-trabajo/
+
+# Fábrica de video (trabajo local)
+.fabrica

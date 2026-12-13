@@ -15,14 +15,14 @@ export const GENERAL = "general";
 export const ESCENAS: Record<string, string> = {
   portada: "titulo, subtitulo («Clase 1.1 · Módulo»), icono",
   objetivo: "texto («Al terminar vas a poder…», una frase), cuando",
-  flujo: "titulo, pasos [3 × {texto, cuando, icono?}], nota {texto, cuando}",
+  flujo: "titulo, pasos [2-4 × {texto, cuando, icono?}], nota? {texto, cuando}",
   lista: "titulo, lista [2-4 × {texto, detalle, cuando}]",
-  clip: "archivo (clip propio o de stock con licencia), credito, rotulo",
+  clip: "archivo (enlace https a un clip propio o de stock con licencia; sin él sale una tarjeta), credito, rotulo, icono?",
   comparar: "titulo, antes {texto, cuando}, despues [{texto, parte (Rol|Tarea|Contexto|Formato), cuando}]",
   chat: "titulo, mensajes [{de: tu|ia, texto o lineas[], cuando}] (ejemplo real de una conversación con la IA)",
   resumen: "titulo, puntos [3 × {texto, cuando}]",
   pensum: "titulo, modulos [{titulo, icono, cuando}] (el mapa del curso, en la bienvenida)",
-  cierre: "titulo («Tu turno»), texto (la tarea), lista [palabras clave], siguiente («Siguiente clase: …»), icono",
+  cierre: "titulo («Tu turno»), texto (la tarea), lista? [palabras clave], siguiente («Siguiente clase: …»), icono",
 };
 export const ICONOS = ["agentes", "avatares", "campanas", "candado", "certificado", "coaching", "coliving", "comerciales", "finanzas", "flipping", "huerta", "ia", "kit", "laboratorio", "orellanas", "wallet"];
 
@@ -94,6 +94,50 @@ export function limpiarGuion(v: unknown): { escenas: Escena[]; avisos: string[];
   if (!tipos.some((t) => ["clip", "comparar", "chat"].includes(t))) avisos.push("Falta un ejemplo real (clip, comparar o chat).");
   if (!tipos.includes("resumen")) avisos.push("Falta el resumen de 3 puntos.");
   if (tipos.at(-1) !== "cierre") avisos.push("La clase debe terminar con el cierre «Tu turno».");
+  // Lo que la pizarra necesita de cada tipo (sin eso, la escena sale incompleta).
+  const lleno = (x: unknown) => (typeof x === "string" ? x.trim().length > 0 : Boolean(x));
+  const lista = (x: unknown, min: number, max: number) => Array.isArray(x) && x.length >= min && x.length <= max;
+  for (const e of escenas) {
+    const falta = (q: string) => avisos.push(`Escena «${e.id}» (${e.tipo}): ${q}.`);
+    switch (e.tipo) {
+      case "portada":
+        if (!lleno(e.titulo)) falta("falta el título");
+        if (!ICONOS.includes(String(e.icono))) falta(`el ícono debe ser uno de: ${ICONOS.join(", ")}`);
+        break;
+      case "objetivo":
+        if (!lleno(e.texto)) falta("falta el texto del objetivo");
+        break;
+      case "flujo":
+        if (!lleno(e.titulo)) falta("falta el título");
+        if (!lista(e.pasos, 2, 4)) falta("necesita de 2 a 4 pasos");
+        break;
+      case "lista":
+        if (!lleno(e.titulo)) falta("falta el título");
+        if (!lista(e.lista, 2, 4)) falta("necesita de 2 a 4 elementos");
+        break;
+      case "clip":
+        if (!/^https:\/\//.test(String(e.archivo ?? ""))) falta("sin un enlace https al clip sale como tarjeta con el rótulo");
+        if (!lleno(e.rotulo)) falta("falta el rótulo");
+        break;
+      case "comparar":
+        if (!lleno((e.antes as { texto?: unknown } | undefined)?.texto)) falta("falta el «antes»");
+        if (!lista(e.despues, 1, 6)) falta("falta el «después» (1 a 6 partes)");
+        break;
+      case "chat":
+        if (!lista(e.mensajes, 2, 5)) falta("necesita de 2 a 5 mensajes");
+        break;
+      case "resumen":
+        if (!lista(e.puntos, 2, 4)) falta("necesita 3 puntos");
+        break;
+      case "pensum":
+        if (!lista(e.modulos, 1, 8)) falta("necesita de 1 a 8 módulos");
+        break;
+      case "cierre":
+        if (!lleno(e.texto)) falta("falta la tarea («texto»)");
+        if (!ICONOS.includes(String(e.icono))) falta(`el ícono debe ser uno de: ${ICONOS.join(", ")}`);
+        break;
+    }
+  }
   // Cada «cuando» tiene que ser una frase que la voz de esa escena dice de verdad.
   for (const e of escenas) {
     const dicho = e.voz.toLowerCase();
@@ -163,7 +207,7 @@ export async function verProyecto(db: Firestore, id: string) {
     clases: (pensum?.modulos ?? []).flatMap((m) =>
       m.clases.map((c) => {
         const d = porId.get(c.id);
-        return { id: c.id, modulo: m.titulo, titulo: c.titulo, estado: (d?.estado as string) ?? "sin guion", escenas: Array.isArray(d?.escenas) ? d.escenas.length : 0, avisos: (d?.avisos as string[]) ?? [], video: (d?.video as string) ?? null };
+        return { id: c.id, modulo: m.titulo, titulo: c.titulo, estado: (d?.estado as string) ?? "sin guion", escenas: Array.isArray(d?.escenas) ? d.escenas.length : 0, avisos: (d?.avisos as string[]) ?? [], video: (d?.video as string) ?? null, ...(d?.detalle ? { detalle: String(d.detalle) } : {}) };
       }),
     ),
   };
@@ -192,7 +236,7 @@ export async function leerGuion(db: Firestore, proyecto: string, claseId: unknow
   const s = await ref(db, proyecto).collection("clases").doc(id).get();
   if (!s.exists) throw new ErrorAcademia(`La clase «${id}» todavía no tiene guion.`, null, 404);
   const d = s.data()!;
-  return { clase: id, estado: d.estado, escenas: d.escenas, avisos: d.avisos ?? [], video: d.video ?? null };
+  return { clase: id, estado: d.estado, escenas: d.escenas, avisos: d.avisos ?? [], video: d.video ?? null, detalle: d.detalle ?? null, enviadoMs: Number(d.enviadoMs) || 0 };
 }
 
 /** El curso de la academia (en borrador) con el temario del pensum; los videos se ponen cuando la fábrica los arma. */
@@ -311,10 +355,13 @@ export async function usarEstudio(db: Firestore, nombre: string, a: Record<strin
       return cursoDesdePensum(db, p, a.precio, a.resumen);
     case "armar_clase": {
       const g = await leerGuion(db, p, a.clase);
-      if (g.estado !== "aprobado" && g.estado !== "error") throw new ErrorAcademia("Primero aprueba el guion de esa clase.");
+      // Se puede rehacer un video listo o uno fallido; una orden que lleva más de 40 minutos sin respuesta se da por perdida.
+      const colgada = g.estado === "en_fabrica" && Date.now() - g.enviadoMs > 40 * 60_000;
+      if (g.estado === "en_fabrica" && !colgada) throw new ErrorAcademia("Esa clase ya se está armando en la fábrica: espera a que termine.");
+      if (!["aprobado", "error", "listo"].includes(String(g.estado)) && !colgada) throw new ErrorAcademia("Primero aprueba el guion de esa clase.");
       if (!fabrica) throw new ErrorAcademia("La fábrica de video todavía no está conectada (falta GITHUB_TOKEN_FABRICA en Netlify).");
       const r = await fabrica.armar(p, g.clase);
-      await ref(db, p).collection("clases").doc(g.clase).set({ estado: "en_fabrica", enviadoMs: Date.now() }, { merge: true });
+      await ref(db, p).collection("clases").doc(g.clase).set({ estado: "en_fabrica", enviadoMs: Date.now(), detalle: null }, { merge: true });
       return r;
     }
     default:

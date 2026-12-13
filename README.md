@@ -166,4 +166,24 @@ La pestaña **Conexiones** dice qué servicio está listo (sin mostrar llaves). 
 | `APIMART_API_KEY` | Imágenes y clips con IA. Secreta. |
 | `GITHUB_TOKEN_FABRICA` | Token de GitHub (permiso Actions: escritura en este repositorio) para mandar clases a la fábrica de video. Secreto. |
 
+### Fábrica de video
+
+«Armar clase» dispara el flujo `.github/workflows/fabrica.yml` de este repositorio con el proyecto y la clase. El flujo
+corre `herramientas/fabrica/armar.mjs`:
+
+1. Pide a Nodus el guion aprobado (`POST /api/fabrica`, acción `clase`).
+2. Hace la voz de cada escena: Magnific (Alejo, id 76) y el tiempo de cada palabra con Whisper de OpenAI
+   (`/api/fabrica/tiempos`), o ElevenLabs con sus tiempos. Las voces se guardan en la caché de Actions: una escena
+   cuyo texto no cambió no se vuelve a pagar.
+3. Baja los clips (enlaces https) y pinta la pizarra con `herramientas/pizarra/render.mjs`. Un clip sin enlace sale
+   como tarjeta con su rótulo.
+4. Revisa que el primer cuadro no sea negro, sube el MP4 a Bunny (TUS, con la firma que da Nodus) y avisa el resultado:
+   la clase queda «listo» con su video y, si el curso ya existe, el video queda en su lección (el curso sigue en
+   borrador). Si algo falla, la clase queda en «error» con el motivo y se puede reintentar.
+
+El flujo no guarda llaves: cada petición lleva el certificado OIDC de GitHub de esa corrida, y Nodus solo lo acepta si
+viene de `fabrica.yml` en la rama `main` de este repositorio. Las llaves de Magnific, ElevenLabs, OpenAI y Bunny se
+quedan en Netlify. Para dispararlo, Netlify necesita `GITHUB_TOKEN_FABRICA`: un token *fine-grained* con acceso solo a
+este repositorio y el permiso **Actions: Read and write**.
+
 Pruebas: `npm test` (corre las reglas y la base contra el emulador de Firestore).

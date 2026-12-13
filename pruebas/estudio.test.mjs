@@ -21,8 +21,8 @@ const GUION = [
   { tipo: "objetivo", voz: "Al terminar vas a poder escribir un buen prompt.", texto: "Escribir un buen prompt", cuando: "Al terminar" },
   { tipo: "flujo", voz: "Primero el rol, luego la tarea y al final el formato.", titulo: "La fórmula", pasos: [{ texto: "Rol", cuando: "Primero el rol" }, { texto: "Tarea", cuando: "luego la tarea" }, { texto: "Formato", cuando: "el formato" }] },
   { tipo: "comparar", voz: "Mira la diferencia entre antes y después.", titulo: "Antes y después", antes: { texto: "Hazme un post", cuando: "antes" }, despues: [{ texto: "Eres…", parte: "Rol", cuando: "después" }] },
-  { tipo: "resumen", voz: "En resumen: rol, tarea y formato.", titulo: "Resumen", puntos: [{ texto: "Rol", cuando: "rol" }] },
-  { tipo: "cierre", voz: "Tu turno: escribe tu primer prompt.", titulo: "Tu turno", texto: "Escribe tu primer prompt", siguiente: "Siguiente clase: contexto" },
+  { tipo: "resumen", voz: "En resumen: rol, tarea y formato.", titulo: "Resumen", puntos: [{ texto: "Rol", cuando: "rol" }, { texto: "Tarea", cuando: "tarea" }, { texto: "Formato", cuando: "formato" }] },
+  { tipo: "cierre", voz: "Tu turno: escribe tu primer prompt.", titulo: "Tu turno", texto: "Escribe tu primer prompt", siguiente: "Siguiente clase: contexto", icono: "kit" },
 ];
 
 before(async () => {
@@ -46,6 +46,9 @@ test("guion: el molde completo no deja avisos; lo que falta y las frases que la 
   assert.ok(malo.avisos.some((a) => /objetivo/.test(a)));
   assert.ok(malo.avisos.some((a) => /ejemplo real/.test(a)));
   assert.ok(malo.avisos.some((a) => /no dice «tres»/.test(a)));
+  assert.ok(malo.avisos.some((a) => /falta el título/.test(a)), "a cada tipo se le revisan sus campos");
+  const clip = limpiarGuion([{ tipo: "clip", voz: "Mira.", rotulo: "Ejemplo", archivo: "mi-clip.mp4" }]);
+  assert.ok(clip.avisos.some((a) => /sale como tarjeta/.test(a)), "un clip sin enlace https avisa que sale como tarjeta");
   assert.throws(() => limpiarGuion([{ tipo: "video", voz: "x" }]), /tipo que no existe/);
   assert.throws(() => limpiarGuion([{ tipo: "portada", voz: "" }]), /le falta la voz/);
   assert.ok(estimarVoz(1000) > 200 && estimarVoz(1000) < 250);

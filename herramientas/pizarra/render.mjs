@@ -7,7 +7,7 @@
 // --muestras: además guarda una imagen de cada escena (a los tres cuartos), para revisar sin ver todo el video.
 // --solo-muestras: solo esas imágenes, sin armar el video (para ajustar el diseño rápido).
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -57,8 +57,10 @@ const escenas = leccion.escenas.map((e, n) => {
   });
   if (actual) palabras.push(actual);
   const esc = { ...e, inicio, dur, voz: { t0, texto: t.texto, inicio: t.inicio, palabras } };
-  if (e.tipo === "clip") {
-    const fuente = join(recursos, e.archivo);
+  // Un clip sin archivo (o que no está en la carpeta de recursos) sale como tarjeta con su rótulo.
+  const fuente = e.tipo === "clip" && typeof e.archivo === "string" && e.archivo ? join(recursos, e.archivo) : null;
+  if (fuente && !existsSync(fuente)) console.warn(`  ${e.id}: no encontré el clip ${e.archivo}; va como tarjeta.`);
+  if (fuente && existsSync(fuente)) {
     esc.dur = dur = Math.min(Math.max(dur, 4.5), duracion(fuente));
     const dir = join(trabajo, `clip-${e.id}`);
     mkdirSync(dir);
@@ -89,6 +91,7 @@ await pagina.evaluate((d) => window.cargar(d), {
   titulo: leccion.titulo,
   escenas,
   iconos: pathToFileURL(resolve(AQUI, "../../public/iconos")).href,
+  disponibles: readdirSync(resolve(AQUI, "../../public/iconos")).filter((f) => f.endsWith(".webp")).map((f) => f.slice(0, -5)),
   marca: pathToFileURL(resolve(AQUI, "../../public/brand/nodus-academy-ia.webp")).href,
 });
 

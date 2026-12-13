@@ -1,0 +1,60 @@
+# Fábrica de video de Nodus Academy: Nodus IA (o Claude) la dispara con «armar_clase». No lleva llaves: Nodus
+# comprueba el certificado OIDC de esta corrida y usa sus propias llaves de Magnific, ElevenLabs, OpenAI y Bunny.
+name: Fábrica de video
+
+on:
+  workflow_dispatch:
+    inputs:
+      proyecto:
+        description: Proyecto del estudio de cursos
+        required: true
+      clase:
+        description: Clase del pensum
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: fabrica-${{ inputs.proyecto }}-${{ inputs.clase }}
+  cancel-in-progress: false
+
+jobs:
+  armar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: ffmpeg y Chromium
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          npm install --no-save --no-audit --no-fund playwright@1
+          npx playwright install --with-deps chromium
+
+      # Las voces ya pagadas se guardan entre corridas: si el texto de una escena no cambió, no se vuelve a pagar.
+      - name: Voces guardadas
+        uses: actions/cache/restore@v4
+        with:
+          path: .fabrica/voz-cache
+          key: voz-${{ inputs.proyecto }}-${{ github.run_id }}
+          restore-keys: voz-${{ inputs.proyecto }}-
+
+      - name: Armar la clase
+        env:
+          PROYECTO: ${{ inputs.proyecto }}
+          CLASE: ${{ inputs.clase }}
+        run: node herramientas/fabrica/armar.mjs
+
+      - name: Guardar voces
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .fabrica/voz-cache
+          key: voz-${{ inputs.proyecto }}-${{ github.run_id }}
