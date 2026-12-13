@@ -8,6 +8,7 @@ export const REAL = process.env.NEXT_PUBLIC_ACADEMIA_REAL === "1";
 // proyecto, no da permisos. Los usuarios de Nodus no son los de INNOVA.
 const LLAVE_WEB = process.env.NEXT_PUBLIC_FIREBASE_API_KEY ?? "AIzaSyDcBIkuVFs7SGyV4OLrkFC6GAAamF1InRo";
 const GUARDADO = "nodus-sesion";
+const ADMIN = "nodus-admin";
 
 export type Sesion = { email: string; idToken: string; refreshToken: string; vence: number };
 
@@ -45,11 +46,37 @@ const guardar = (s: Sesion | null) => {
   try {
     if (s) localStorage.setItem(GUARDADO, JSON.stringify(s));
     else localStorage.removeItem(GUARDADO);
+    localStorage.removeItem(ADMIN);
   } catch {
     /* navegación privada: la sesión dura lo que dure la pestaña */
   }
+  // El menú se entera al instante de que alguien entró o salió.
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("nodus-sesion"));
 };
 export const salir = () => guardar(null);
+
+/** Si la sesión abierta ya se reconoció como súper admin (para mostrar la pestaña sin esperar al servidor). */
+export function adminGuardado(): boolean {
+  try {
+    const s = leerSesion();
+    return Boolean(s && localStorage.getItem(ADMIN) === s.email);
+  } catch {
+    return false;
+  }
+}
+
+/** Pregunta al servidor si la sesión es de un correo autorizado como súper admin, y lo recuerda en este navegador. */
+export async function soyAdmin(): Promise<boolean> {
+  const r = await api<{ email: string; admin: boolean }>("academia/yo");
+  try {
+    if (r.admin) localStorage.setItem(ADMIN, leerSesion()?.email ?? r.email);
+    else localStorage.removeItem(ADMIN);
+  } catch {
+    /* navegación privada */
+  }
+  window.dispatchEvent(new Event("nodus-sesion"));
+  return r.admin;
+}
 
 export async function ingresar(email: string, clave: string): Promise<Sesion> {
   const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${LLAVE_WEB}`, {
@@ -113,11 +140,44 @@ let google: ReturnType<typeof cargarGoogle> | null = null;
 /** Deja lista la ventana de Google antes del clic, para que el navegador no la bloquee. */
 export const prepararGoogle = () => (google ??= cargarGoogle().catch((e) => ((google = null), Promise.reject(e))));
 
+const SIN_RESPUESTA = "Google no terminó de responder en este navegador. Entra con tu correo y contraseña; si nunca creaste una, tócala en «Olvidé mi contraseña» y te llega el enlace para crearla.";
+
+/**
+ * En el iPhone la ventana de Google a veces nunca devuelve la respuesta (Safari separa el almacenamiento entre
+ * sitios) y el botón se quedaba «Abriendo Google…» para siempre. Si la persona vuelve a esta página y en 20 s no hay
+ * respuesta, se corta con un mensaje claro.
+ */
+function sinRespuesta(ms = 20_000) {
+  let quitar = () => {};
+  const promesa = new Promise<never>((_, rechazar) => {
+    let reloj: ReturnType<typeof setTimeout> | undefined;
+    let salio = false;
+    const ver = () => {
+      if (document.visibilityState === "hidden") return void (salio = true);
+      if (!salio) return;
+      clearTimeout(reloj);
+      reloj = setTimeout(() => rechazar(new ErrorApi(SIN_RESPUESTA, 0, { codigo: "sin-respuesta" })), ms);
+    };
+    const salir = () => void (salio = true);
+    document.addEventListener("visibilitychange", ver);
+    window.addEventListener("blur", salir);
+    window.addEventListener("focus", ver);
+    quitar = () => {
+      clearTimeout(reloj);
+      document.removeEventListener("visibilitychange", ver);
+      window.removeEventListener("blur", salir);
+      window.removeEventListener("focus", ver);
+    };
+  });
+  return { promesa, quitar };
+}
+
 /** Ingreso con la cuenta de Google, sin contraseña. La primera vez crea el usuario de Nodus. */
 export async function ingresarConGoogle(): Promise<Sesion> {
+  const espera = sinRespuesta();
   try {
     const { a, proveedor, abrir } = await prepararGoogle();
-    const { user } = await abrir(a, proveedor);
+    const { user } = await Promise.race([abrir(a, proveedor), espera.promesa]);
     const t = await user.getIdTokenResult();
     if (!user.email) throw new ErrorApi("Tu cuenta de Google no compartió el correo. Entra con correo y contraseña.", 0);
     const s: Sesion = { email: user.email, idToken: t.token, refreshToken: user.refreshToken, vence: new Date(t.expirationTime).getTime() };
@@ -127,6 +187,8 @@ export async function ingresarConGoogle(): Promise<Sesion> {
     if (e instanceof ErrorApi) throw e;
     const codigo = String((e as { code?: string } | null)?.code ?? "");
     throw new ErrorApi(ERRORES_GOOGLE[codigo] ?? "No pudimos entrar con Google. Intenta de nuevo o entra con correo y contraseña.", 0, { codigo });
+  } finally {
+    espera.quitar();
   }
 }
 

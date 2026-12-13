@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useState } from "react";
 import { BotonGoogle, CrearClave, Separador } from "../google";
 import { esSuperAdmin } from "@/lib/academia-demo";
-import { ingresar, salir } from "@/lib/nodus";
+import { ingresar, REAL, salir, soyAdmin } from "@/lib/nodus";
 
 function Icono({ nombre, tam = 56 }: { nombre: string; tam?: number }) {
   return <Image src={`/iconos/${nombre}.webp`} alt="" width={tam} height={tam} className="shrink-0 rounded-2xl" style={{ width: tam, height: tam }} />;
@@ -19,7 +19,7 @@ export function Acceso({ entrar, demo = false, titulo = "Súper admin", subtitul
   const campo = "w-full rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-base text-white outline-none placeholder:text-white/40 focus:border-cian";
   // Solo pasa el dueño: a cualquier otro usuario se le cierra la sesión que acaba de abrir.
   const revisar = async (correo: string) => {
-    if (await esSuperAdmin(correo)) return entrar(correo);
+    if (await (REAL ? soyAdmin() : esSuperAdmin(correo))) return entrar(correo);
     salir();
     setError("Este usuario no tiene permiso de súper admin.");
   };

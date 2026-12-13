@@ -3,20 +3,26 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { leerSesion } from "@/lib/nodus";
+import { adminGuardado, leerSesion } from "@/lib/nodus";
 
 export function NavAcademia() {
   const ruta = usePathname();
-  // Quien todavía no ha entrado ve «Ingresar»; con la sesión abierta, «Mi panel».
-  const [conSesion, setConSesion] = useState(false);
+  // Un solo ingreso para todos: quien no ha entrado ve «Ingresar»; un estudiante, «Mi panel»; y solo a un correo
+  // autorizado (lo reconoce el servidor al entrar) le aparece «Súper admin».
+  const [sesion, setSesion] = useState<"no" | "si" | "admin">("no");
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- la sesión vive en el navegador
-    setConSesion(Boolean(leerSesion()));
+    const ver = () => setSesion(!leerSesion() ? "no" : adminGuardado() ? "admin" : "si");
+    ver();
+    window.addEventListener("nodus-sesion", ver);
+    window.addEventListener("storage", ver);
+    return () => {
+      window.removeEventListener("nodus-sesion", ver);
+      window.removeEventListener("storage", ver);
+    };
   }, [ruta]);
   const TABS = [
     { href: "/academia", texto: "Cursos" },
-    { href: "/academia/estudiante", texto: conSesion ? "Mi panel" : "Ingresar" },
-    { href: "/academia/admin", texto: "Súper admin" },
+    sesion === "admin" ? { href: "/academia/admin", texto: "Súper admin" } : { href: "/academia/estudiante", texto: sesion === "si" ? "Mi panel" : "Ingresar" },
   ];
   return (
     <nav aria-label="Secciones de la academia" className="flex gap-1.5 overflow-x-auto pb-1">

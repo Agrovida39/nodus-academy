@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { BotonGoogle, CrearClave, Separador } from "../google";
 import { PracticaClase, RepasoDeHoy } from "./practica";
 import { duracion, pesos } from "@/lib/academia";
-import { api, ErrorApi, ingresar, leerSesion, registrar, salir, type Aula, type Catalogo, type CobroCreado, type CursoReal, type EstadoPago, type Leccion, type MiCurso, type WalletReal } from "@/lib/nodus";
+import { api, ErrorApi, ingresar, leerSesion, registrar, salir, soyAdmin, type Aula, type Catalogo, type CobroCreado, type CursoReal, type EstadoPago, type Leccion, type MiCurso, type WalletReal } from "@/lib/nodus";
 
 type Aviso = { texto: string; malo?: boolean };
 type Pago = { ref: string; amount: number; checkoutUrl: string | null; payUrl?: string | null; estado: EstadoPago["status"]; verificando?: boolean; recibo?: number | null; problema?: boolean };
@@ -71,7 +71,14 @@ export default function PanelReal() {
   }, []);
 
   useEffect(() => {
-    if (sesion) cargarCuenta().catch(fallo);
+    if (!sesion) return;
+    cargarCuenta().catch(fallo);
+    // Un correo autorizado como súper admin entra por aquí mismo y pasa directo a su panel.
+    soyAdmin()
+      .then((admin) => {
+        if (admin) window.location.replace("/academia/admin");
+      })
+      .catch(() => {});
   }, [sesion, cargarCuenta, fallo]);
 
   // Mientras el cobro esté abierto se consulta su estado: el saldo entra solo cuando el banco confirma.

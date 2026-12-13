@@ -7,7 +7,7 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import { CURSOS, leccionesCurso, pesos, precioCurso } from "@/lib/academia";
 import { esSuperAdmin, guardarBorradores, leerBorradores } from "@/lib/academia-demo";
-import { leerSesion, REAL, salir } from "@/lib/nodus";
+import { leerSesion, REAL, salir, soyAdmin } from "@/lib/nodus";
 import { Acceso } from "./acceso";
 import PanelAdminReal from "./real";
 
@@ -85,7 +85,11 @@ export default function SuperAdmin() {
       setAdmin(null);
       return;
     }
-    esSuperAdmin(s.email).then((ok) => setAdmin(ok ? s.email : null));
+    // Con la academia real lo decide el servidor (la lista de correos autorizados); en la demostración, la huella.
+    (REAL ? soyAdmin() : esSuperAdmin(s.email)).then(
+      (ok) => setAdmin(ok ? s.email : null),
+      () => setAdmin(null),
+    );
   }, []);
   if (admin === undefined) return <main className="mx-auto max-w-6xl px-4 py-10 text-white/70">Cargando…</main>;
   if (!admin && vista)
