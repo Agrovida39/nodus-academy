@@ -8,10 +8,11 @@ import { useEffect, useState } from "react";
 import { BotonGoogle, CrearClave, Separador } from "../google";
 import { CURSOS, leccionesCurso, pesos, precioCurso } from "@/lib/academia";
 import { esSuperAdmin, guardarBorradores, leerBorradores } from "@/lib/academia-demo";
-import { CUENTA, ingresar, leerSesion, salir } from "@/lib/innova";
+import { ingresar, leerSesion, REAL, salir } from "@/lib/nodus";
+import PanelAdminReal from "./real";
 
-/** Sin empresa conectada todo es de ejemplo: el panel se puede ver sin ingresar. Con datos reales, nunca. */
-const DEMO = !CUENTA;
+/** Sin la academia real todo es de ejemplo: el panel se puede ver sin ingresar. Con datos reales, nunca. */
+const DEMO = !REAL;
 
 type Pago = { ref: string; estudiante: string; valor: number; banco: string; estado: "Aprobado" | "En proceso" | "Rechazado"; fecha: string };
 type Estudiante = { nombre: string; saldo: number; cursos: string[]; recargado: number; kit?: "Por despachar" | "Enviado" };
@@ -98,6 +99,11 @@ export default function SuperAdmin() {
       />
     );
   if (!admin) return <Acceso entrar={setAdmin} />;
+  const cerrar = () => {
+    salir();
+    setAdmin(null);
+  };
+  if (REAL) return <PanelAdminReal admin={admin} cerrar={cerrar} />;
   return (
     <PanelAdmin
       admin={admin}
@@ -168,7 +174,7 @@ function Acceso({ entrar }: { entrar: (email: string) => void }) {
           </button>
         </form>
         <CrearClave email={email} fallo={setError} />
-        <p className="mt-4 text-xs text-white/55">Lo más rápido es entrar con Google. La contraseña es opcional: se crea con «No tengo contraseña» después de haber entrado una vez.</p>
+        <p className="mt-4 text-xs text-white/55">Lo más rápido es entrar con Google. Si después quieres entrar con contraseña, créala con «Olvidé mi contraseña».</p>
       </section>
       {DEMO && (
         <a href="/academia/admin?vista=demo" className="mt-4 block rounded-2xl border border-white/15 bg-white/5 px-5 py-4 text-center text-sm font-extrabold text-white hover:bg-white/10">

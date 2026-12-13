@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { CURSOS, INGRESO_MINIMO, RECARGAS, RUTAS, type Curso, duracion, duracionCurso, leccionesCurso, pesos, precioCurso } from "@/lib/academia";
 import { Miniatura, TarjetaCurso } from "../portada";
 import { leerBorradores } from "@/lib/academia-demo";
-import { CUENTA } from "@/lib/innova";
+import { REAL } from "@/lib/nodus";
 import PanelReal from "./real";
 
 type Movimiento = { id: number; tipo: "recarga" | "compra"; detalle: string; valor: number };
@@ -30,9 +30,9 @@ const cursoCompleto = (e: Estado, c: Curso) => pagadoDe(e, c) === c.modulos.leng
 const faltaCurso = (e: Estado, c: Curso) =>
   c.modulos.reduce((s, m, i) => s + ((e.modulos[c.slug] ?? []).includes(i) ? 0 : m.precio), 0) + (c.kit && !e.kits.includes(c.slug) ? c.kit.precio : 0);
 
-/** Con la cuenta de INNOVA configurada el panel es real (PSE por InnovaPay); sin ella, la demostración de siempre. */
+/** Con la academia real activa el panel usa la base de datos y PSE por InnovaPay; sin ella, la demostración de siempre. */
 export default function PanelEstudiante() {
-  return CUENTA ? <PanelReal cuenta={CUENTA} /> : <PanelDemo />;
+  return REAL ? <PanelReal /> : <PanelDemo />;
 }
 
 function PanelDemo() {

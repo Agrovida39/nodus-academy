@@ -1,10 +1,9 @@
-// Conexión de Nodus Academy con la plataforma INNOVA: el ingreso del estudiante (el mismo usuario de INNOVA) y las
-// llamadas a su API de academia (catálogo, wallet, recargas por PSE con InnovaPay y aula). El saldo y los pagos
-// viven en INNOVA; aquí solo se guarda la sesión del navegador.
+// Sesión del navegador y llamadas a la API propia de Nodus Academy (catálogo, wallet, recargas por PSE con InnovaPay,
+// aula y súper admin). Los usuarios son los del proyecto de Firebase de Nodus; el saldo y los cursos viven en su
+// base de datos y solo el servidor los toca. Aquí solo se guarda la sesión.
 
-/** Empresa de Nodus Academy en INNOVA. Sin este dato el panel sigue en modo demostración. */
-export const CUENTA = process.env.NEXT_PUBLIC_INNOVA_CUENTA ?? "";
-export const SITIO_INNOVA = process.env.NEXT_PUBLIC_INNOVA_SITIO ?? "https://innovaloft.com";
+/** Academia con datos reales (base de datos y pagos). Sin esto, todo es la demostración con datos de ejemplo. */
+export const REAL = process.env.NEXT_PUBLIC_ACADEMIA_REAL === "1";
 // Proyecto de usuarios propio de Nodus Academy (Firebase). Esta llave web es pública por diseño: identifica el
 // proyecto, no da permisos. Los usuarios de Nodus no son los de INNOVA.
 const LLAVE_WEB = process.env.NEXT_PUBLIC_FIREBASE_API_KEY ?? "AIzaSyDcBIkuVFs7SGyV4OLrkFC6GAAamF1InRo";
@@ -25,6 +24,9 @@ export class ErrorApi extends Error {
 const ERRORES_INGRESO: Record<string, string> = {
   INVALID_LOGIN_CREDENTIALS: "El correo o la contraseña no coinciden.",
   EMAIL_NOT_FOUND: "No hay un usuario con ese correo. Crea tu usuario primero.",
+  EMAIL_EXISTS: "Ya hay un usuario con ese correo. Entra con Google o con tu contraseña.",
+  WEAK_PASSWORD: "La contraseña debe tener al menos 6 caracteres.",
+  OPERATION_NOT_ALLOWED: "Crear usuarios con correo no está activo. Entra con Google.",
   INVALID_PASSWORD: "El correo o la contraseña no coinciden.",
   INVALID_EMAIL: "Revisa el correo: no parece válido.",
   USER_DISABLED: "Este usuario está desactivado. Escríbenos para revisarlo.",
@@ -128,6 +130,29 @@ export async function ingresarConGoogle(): Promise<Sesion> {
   }
 }
 
+/** Crea el usuario con correo y contraseña y le manda el correo para confirmar su dirección. */
+export async function registrar(email: string, clave: string): Promise<Sesion> {
+  const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${LLAVE_WEB}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: email.trim(), password: clave, returnSecureToken: true }),
+  }).catch(() => null);
+  const d = (await res?.json().catch(() => null)) as { idToken?: string; refreshToken?: string; expiresIn?: string; email?: string; error?: { message?: string } } | null;
+  if (!res?.ok || !d?.idToken || !d.refreshToken) {
+    const codigo = String(d?.error?.message ?? "").split(" ")[0];
+    throw new ErrorApi(ERRORES_INGRESO[codigo] ?? "No pudimos crear tu usuario. Revisa tu conexión e intenta de nuevo.", res?.status ?? 0);
+  }
+  const s: Sesion = { email: d.email ?? email.trim(), idToken: d.idToken, refreshToken: d.refreshToken, vence: Date.now() + Number(d.expiresIn ?? 3600) * 1000 };
+  guardar(s);
+  // Si el correo de confirmación no sale, el usuario igual queda creado: no se detiene el ingreso.
+  await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${LLAVE_WEB}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-firebase-locale": "es" },
+    body: JSON.stringify({ requestType: "VERIFY_EMAIL", idToken: d.idToken }),
+  }).catch(() => null);
+  return s;
+}
+
 /** Token vigente (se renueva solo cuando le falta menos de un minuto). null = hay que volver a ingresar. */
 async function token(): Promise<string | null> {
   const s = leerSesion();
@@ -148,11 +173,11 @@ async function token(): Promise<string | null> {
   return d.id_token;
 }
 
-/** Llamada a la API de academia de INNOVA. `ruta` va sin la barra inicial: "academia/wallet?cuenta=…". */
+/** Llamada a la API de Nodus. `ruta` va sin la barra inicial ni «api/»: "academia/wallet", "admin/resumen". */
 export async function api<T>(ruta: string, o: { cuerpo?: unknown; publico?: boolean } = {}): Promise<T> {
   const t = o.publico ? null : await token();
   if (!o.publico && !t) throw new ErrorApi("Tu sesión terminó. Ingresa de nuevo.", 401);
-  const res = await fetch(`/api/innova/${ruta}`, {
+  const res = await fetch(`/api/${ruta}`, {
     method: o.cuerpo === undefined ? "GET" : "POST",
     headers: { ...(o.cuerpo === undefined ? {} : { "content-type": "application/json" }), ...(t ? { authorization: `Bearer ${t}` } : {}) },
     ...(o.cuerpo === undefined ? {} : { body: JSON.stringify(o.cuerpo) }),
@@ -182,6 +207,6 @@ export type Aula = {
   fullPrice: number;
 };
 export type MiCurso = { courseId: string; title: string; progress: number; partial?: boolean; certificate: string | null };
-export type EstadoPago = { ref: string; status: "pendiente" | "pagado" | "fallido" | "vencido"; amount: number; checkoutUrl: string | null; receiptNo: number | null; verifying?: boolean; conflict?: boolean; review?: boolean };
+export type EstadoPago = { ref: string; status: "pendiente" | "pagado" | "fallido" | "vencido"; amount: number; checkoutUrl: string | null; payUrl?: string | null; receiptNo: number | null; verifying?: boolean; conflict?: boolean; review?: boolean };
 export type CobroCreado = { ref: string; checkoutUrl: string; payUrl: string; amount: number };
 export type Leccion = { id: string; title: string; module: string; embed: string | null; resources: { name: string; url: string }[] };

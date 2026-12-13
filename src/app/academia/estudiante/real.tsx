@@ -1,16 +1,16 @@
 "use client";
 
-// Panel real del estudiante: ingresa con su usuario de INNOVA, recarga su wallet con PSE (InnovaPay) y con ese saldo
-// desbloquea cursos completos o módulos. El saldo, los pagos y los videos los entrega la API de INNOVA: aquí no se
-// decide ningún precio ni se guarda dinero.
+// Panel real del estudiante: ingresa con su usuario de Nodus (Google o correo), recarga su wallet con PSE (InnovaPay)
+// y con ese saldo desbloquea cursos completos o módulos. El saldo, los pagos y los videos los entrega la API de Nodus:
+// aquí no se decide ningún precio ni se guarda dinero.
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BotonGoogle, CrearClave, Separador } from "../google";
 import { duracion, pesos } from "@/lib/academia";
-import { api, ErrorApi, ingresar, leerSesion, salir, SITIO_INNOVA, type Aula, type Catalogo, type CobroCreado, type CursoReal, type EstadoPago, type Leccion, type MiCurso, type WalletReal } from "@/lib/innova";
+import { api, ErrorApi, ingresar, leerSesion, registrar, salir, type Aula, type Catalogo, type CobroCreado, type CursoReal, type EstadoPago, type Leccion, type MiCurso, type WalletReal } from "@/lib/nodus";
 
 type Aviso = { texto: string; malo?: boolean };
-type Pago = { ref: string; amount: number; checkoutUrl: string | null; estado: EstadoPago["status"]; verificando?: boolean; recibo?: number | null; problema?: boolean };
+type Pago = { ref: string; amount: number; checkoutUrl: string | null; payUrl?: string | null; estado: EstadoPago["status"]; verificando?: boolean; recibo?: number | null; problema?: boolean };
 
 const mensaje = (e: unknown) => (e instanceof Error ? e.message : "Algo salió mal. Intenta de nuevo.");
 const boton = "rounded-xl px-5 py-3 font-extrabold disabled:cursor-not-allowed disabled:opacity-50";
@@ -28,7 +28,7 @@ function Portada({ curso, className = "" }: { curso: Pick<CursoReal, "photo" | "
   );
 }
 
-export default function PanelReal({ cuenta }: { cuenta: string }) {
+export default function PanelReal() {
   const [sesion, setSesion] = useState<string | null | undefined>(undefined);
   const [catalogo, setCatalogo] = useState<Catalogo | null>(null);
   const [wallet, setWallet] = useState<WalletReal | null>(null);
@@ -51,21 +51,23 @@ export default function PanelReal({ cuenta }: { cuenta: string }) {
   }, []);
 
   const cargarCuenta = useCallback(async () => {
-    const [w, m] = await Promise.all([api<WalletReal>(`academia/wallet?cuenta=${encodeURIComponent(cuenta)}`), api<{ courses: MiCurso[] }>("academia/mis-cursos")]);
+    const [w, m] = await Promise.all([api<WalletReal>("academia/wallet"), api<{ courses: MiCurso[] }>("academia/mis-cursos")]);
     setWallet(w);
     setMios(m.courses);
     setFalla(null);
     // Recarga con el cobro todavía abierto (por ejemplo, cerró la pestaña del banco): se sigue consultando.
     if (w.pending) setPago((p) => p ?? { ref: w.pending!.ref, amount: w.pending!.amount, checkoutUrl: null, estado: "pendiente" });
-  }, [cuenta]);
+  }, []);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- la sesión guardada solo existe en el navegador
     setSesion(leerSesion()?.email ?? null);
-    api<Catalogo>(`academia/catalogo?cuenta=${encodeURIComponent(cuenta)}`, { publico: true })
+    const elegido = new URLSearchParams(window.location.search).get("curso");
+    if (elegido) setCursoId(elegido);
+    api<Catalogo>("academia/catalogo", { publico: true })
       .then(setCatalogo)
       .catch((e) => setFalla(mensaje(e)));
-  }, [cuenta]);
+  }, []);
 
   useEffect(() => {
     if (sesion) cargarCuenta().catch(fallo);
@@ -77,9 +79,9 @@ export default function PanelReal({ cuenta }: { cuenta: string }) {
     if (!refPago) return;
     let vivo = true;
     const consultar = async () => {
-      const e = await api<EstadoPago>(`pagos/${refPago}`, { publico: true }).catch(() => null);
+      const e = await api<EstadoPago>(`academia/pagos/${refPago}`).catch(() => null);
       if (!vivo || !e) return;
-      setPago((p) => (p && p.ref === e.ref ? { ...p, estado: e.status, checkoutUrl: e.checkoutUrl ?? p.checkoutUrl, verificando: e.verifying, recibo: e.receiptNo, problema: e.conflict || e.review } : p));
+      setPago((p) => (p && p.ref === e.ref ? { ...p, estado: e.status, checkoutUrl: e.checkoutUrl ?? p.checkoutUrl, payUrl: e.payUrl ?? p.payUrl, verificando: e.verifying, recibo: e.receiptNo, problema: e.conflict || e.review } : p));
       if (e.status === "pagado") {
         await cargarCuenta().catch(() => undefined);
         if (vivo) setVersion((v) => v + 1);
@@ -284,14 +286,13 @@ export default function PanelReal({ cuenta }: { cuenta: string }) {
 
       {recarga && wallet && (
         <Recarga
-          cuenta={cuenta}
           wallet={wallet}
           falta={recarga.falta}
           cerrar={() => setRecarga(null)}
           creado={(c) => {
             setRecarga(null);
             setAviso(null);
-            setPago({ ref: c.ref, amount: c.amount, checkoutUrl: c.checkoutUrl, estado: "pendiente" });
+            setPago({ ref: c.ref, amount: c.amount, checkoutUrl: c.checkoutUrl, payUrl: c.payUrl, estado: "pendiente" });
             window.scrollTo({ top: 0 });
           }}
           falloSesion={fallo}
@@ -306,6 +307,7 @@ function Ingreso({ academia, entrar }: { academia: string; entrar: (email: strin
   const [clave, setClave] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [nuevo, setNuevo] = useState(false);
   const campo = "w-full rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-base text-white outline-none placeholder:text-white/40 focus:border-cian";
   return (
     <section className="mx-auto max-w-md rounded-3xl border border-white/10 bg-noche-800 p-6">
@@ -327,7 +329,7 @@ function Ingreso({ academia, entrar }: { academia: string; entrar: (email: strin
           setOcupado(true);
           setError(null);
           try {
-            entrar((await ingresar(email, clave)).email);
+            entrar((await (nuevo ? registrar(email, clave) : ingresar(email, clave))).email);
           } catch (e) {
             setError(mensaje(e));
           } finally {
@@ -341,7 +343,8 @@ function Ingreso({ academia, entrar }: { academia: string; entrar: (email: strin
         </label>
         <label className="grid gap-1 text-sm font-bold">
           Contraseña
-          <input className={campo} type="password" autoComplete="current-password" required value={clave} onChange={(e) => setClave(e.target.value)} />
+          <input className={campo} type="password" autoComplete={nuevo ? "new-password" : "current-password"} minLength={nuevo ? 6 : undefined} required value={clave} onChange={(e) => setClave(e.target.value)} />
+          {nuevo && <span className="text-xs font-semibold text-white/55">Mínimo 6 caracteres.</span>}
         </label>
         {error && (
           <p role="alert" className="rounded-xl border border-rose-300/40 bg-rose-300/10 px-4 py-3 text-sm font-semibold text-rose-200">
@@ -349,24 +352,26 @@ function Ingreso({ academia, entrar }: { academia: string; entrar: (email: strin
           </p>
         )}
         <button disabled={ocupado} className={`${boton} fondo-marca`}>
-          {ocupado ? "Entrando…" : "Entrar"}
+          {ocupado ? (nuevo ? "Creando tu usuario…" : "Entrando…") : nuevo ? "Crear mi usuario" : "Entrar"}
         </button>
       </form>
-      <div>
-        <CrearClave email={email} fallo={setError} />
-      </div>
+      {!nuevo && (
+        <div>
+          <CrearClave email={email} fallo={setError} />
+        </div>
+      )}
       <p className="mt-4 text-sm text-white/70">
-        ¿Primera vez?{" "}
-        <a href={`${SITIO_INNOVA}/registro`} target="_blank" rel="noreferrer" className="font-bold text-cian underline underline-offset-4">
-          Crea tu usuario
-        </a>{" "}
-        y vuelve aquí. Los pagos se hacen por PSE con InnovaPay.
+        {nuevo ? "¿Ya tienes usuario? " : "¿Primera vez? "}
+        <button type="button" onClick={() => (setNuevo(!nuevo), setError(null))} className="font-bold text-cian underline underline-offset-4">
+          {nuevo ? "Entra aquí" : "Crea tu usuario con tu correo"}
+        </button>
+        {nuevo ? "" : " o entra directo con Google."} Los pagos se hacen por PSE con InnovaPay.
       </p>
     </section>
   );
 }
 
-function Recarga({ cuenta, wallet, falta, cerrar, creado, falloSesion }: { cuenta: string; wallet: WalletReal; falta: number; cerrar: () => void; creado: (c: CobroCreado) => void; falloSesion: (e: unknown) => void }) {
+function Recarga({ wallet, falta, cerrar, creado, falloSesion }: { wallet: WalletReal; falta: number; cerrar: () => void; creado: (c: CobroCreado) => void; falloSesion: (e: unknown) => void }) {
   const minimo = wallet.firstLoad ? wallet.entry : wallet.minTopup;
   const sugerido = Math.max(minimo, Math.ceil(falta / 1000) * 1000);
   const montos = [...new Set([...(falta > 0 ? [sugerido] : []), ...wallet.amounts.filter((a) => a >= minimo)])].sort((a, b) => a - b);
@@ -380,7 +385,7 @@ function Recarga({ cuenta, wallet, falta, cerrar, creado, falloSesion }: { cuent
     setOcupado(true);
     setError(null);
     try {
-      creado(await api<CobroCreado>("academia/wallet", { cuerpo: { action: "recargar", accountId: cuenta, amount: n } }));
+      creado(await api<CobroCreado>("academia/wallet", { cuerpo: { action: "recargar", amount: n } }));
     } catch (e) {
       if (e instanceof ErrorApi && e.estado === 401) falloSesion(e);
       setError(mensaje(e));
@@ -464,8 +469,8 @@ function TarjetaPago({ pago, cerrar }: { pago: Pago; cerrar: () => void }) {
           </a>
         )}
         {pago.estado === "pendiente" && <span className="text-sm font-semibold text-white/75">Esperando la confirmación del banco…</span>}
-        {pagado && (
-          <a href={`${SITIO_INNOVA}/pagar/${pago.ref}`} target="_blank" rel="noreferrer" className="text-sm font-bold text-cian underline underline-offset-4">
+        {pagado && pago.payUrl && (
+          <a href={pago.payUrl} target="_blank" rel="noreferrer" className="text-sm font-bold text-cian underline underline-offset-4">
             Ver mi recibo{pago.recibo ? ` n.º ${pago.recibo}` : ""}
           </a>
         )}
@@ -481,7 +486,7 @@ function AulaCurso({ curso, volver, falloSesion, faltaSaldo, comprado }: { curso
   const [ocupado, setOcupado] = useState(false);
   const reproductor = useRef<HTMLDivElement>(null);
 
-  const cargar = useCallback(async () => setAula(await api<Aula>(`academia/${curso.id}`)), [curso.id]);
+  const cargar = useCallback(async () => setAula(await api<Aula>(`academia/cursos/${curso.id}`)), [curso.id]);
   useEffect(() => {
     cargar().catch((e) => {
       falloSesion(e);
@@ -493,7 +498,7 @@ function AulaCurso({ curso, volver, falloSesion, faltaSaldo, comprado }: { curso
     setOcupado(true);
     setError(null);
     try {
-      await api(`academia/${curso.id}`, { cuerpo });
+      await api(`academia/cursos/${curso.id}`, { cuerpo });
       await cargar();
       if (listo) comprado(listo);
     } catch (e) {
@@ -510,7 +515,7 @@ function AulaCurso({ curso, volver, falloSesion, faltaSaldo, comprado }: { curso
   async function ver(id: string) {
     setError(null);
     try {
-      setLeccion(await api<Leccion>(`academia/${curso.id}?leccion=${encodeURIComponent(id)}`));
+      setLeccion(await api<Leccion>(`academia/cursos/${curso.id}?leccion=${encodeURIComponent(id)}`));
       reproductor.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (e) {
       falloSesion(e);

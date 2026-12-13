@@ -3,7 +3,7 @@
 // Botón «Entrar con Google» de la academia: abre la ventana de Google del proyecto de usuarios de Nodus.
 
 import { useEffect, useState } from "react";
-import { enviarEnlaceClave, ingresarConGoogle, prepararGoogle, type Sesion } from "@/lib/innova";
+import { enviarEnlaceClave, ingresarConGoogle, prepararGoogle, type Sesion } from "@/lib/nodus";
 
 export function BotonGoogle({ entrar, fallo, bloqueado = false }: { entrar: (s: Sesion) => void | Promise<void>; fallo: (mensaje: string | null) => void; bloqueado?: boolean }) {
   const [ocupado, setOcupado] = useState(false);
@@ -47,14 +47,14 @@ export function Separador() {
   );
 }
 
-/** «No tengo contraseña»: manda al correo escrito el enlace para crearla. Sirve a quien siempre ha entrado con Google. */
+/** «Olvidé mi contraseña»: manda al correo escrito el enlace para crear una nueva (o una primera, si entró con Google). */
 export function CrearClave({ email, fallo }: { email: string; fallo: (mensaje: string | null) => void }) {
   const [estado, setEstado] = useState<"" | "enviando" | "enviado">("");
   const [destino, setDestino] = useState("");
   if (estado === "enviado")
     return (
       <p role="status" className="mt-4 rounded-xl border border-emerald-300/40 bg-emerald-300/10 px-4 py-3 text-sm font-semibold text-emerald-100">
-        Si {destino} tiene usuario, le llegó un correo con el enlace para crear la contraseña. Ábrelo, créala y vuelve aquí a entrar. Revisa también la carpeta de spam.
+        Si {destino} tiene usuario, le llegó un correo con el enlace para crear una contraseña nueva. Ábrelo, créala y vuelve aquí a entrar. Revisa también la carpeta de spam.
       </p>
     );
   return (
@@ -63,7 +63,7 @@ export function CrearClave({ email, fallo }: { email: string; fallo: (mensaje: s
       disabled={estado === "enviando"}
       onClick={async () => {
         const correo = email.trim();
-        if (!/^\S+@\S+\.\S+$/.test(correo)) return fallo("Escribe tu correo arriba y vuelve a tocar «No tengo contraseña».");
+        if (!/^\S+@\S+\.\S+$/.test(correo)) return fallo("Escribe tu correo arriba y vuelve a tocar «Olvidé mi contraseña».");
         setEstado("enviando");
         fallo(null);
         try {
@@ -77,7 +77,7 @@ export function CrearClave({ email, fallo }: { email: string; fallo: (mensaje: s
       }}
       className="mt-4 text-sm font-bold text-cian underline underline-offset-4 disabled:opacity-50"
     >
-      {estado === "enviando" ? "Enviando el correo…" : "No tengo contraseña o la olvidé"}
+      {estado === "enviando" ? "Enviando el correo…" : "Olvidé mi contraseña"}
     </button>
   );
 }

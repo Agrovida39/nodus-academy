@@ -33,3 +33,7 @@ yarn-error.log*
 *.swo
 *~
 *.tsbuildinfo
+
+# Emulador de Firestore
+firebase-debug.log
+firestore-debug.log

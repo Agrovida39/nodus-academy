@@ -94,21 +94,28 @@ STRIPE_SECRET_KEY=
 
 Privado - Agrovida39/Innovaloft
 
-## Pagos reales de la academia (PSE por InnovaPay)
+## Modo real de la academia (Firebase propio + PSE por InnovaPay)
 
-El panel del estudiante (`/academia/estudiante`) tiene dos modos:
+Nodus Academy es independiente de INNOVA: tiene su propio proyecto de Firebase (`project-658171035605`) para los
+usuarios, los cursos, la wallet de cada estudiante y el súper admin. InnovaPay es solo la pasarela de pago: el servidor
+de Nodus crea el cobro PSE con la API «Cobros desde otro sitio» y acredita la wallet cuando InnovaPay confirma el pago.
 
-- **Demostración** (por defecto): datos de ejemplo guardados en el navegador; ningún pago es real.
-- **Real**: el estudiante entra con su usuario de INNOVA, recarga su wallet con PSE (InnovaPay) y desbloquea cursos o
-  módulos con ese saldo. El saldo, los cobros y los videos viven en INNOVA; este sitio solo llama a su API a través de
-  `/api/innova/*` (ver `next.config.js`).
+El sitio tiene dos modos:
 
-Para pasar a modo real, en Netlify → Site configuration → Environment variables:
+- **Demostración** (por defecto): datos de ejemplo en el navegador; ningún pago es real.
+- **Real**: login con correo o Google, cursos guardados en Firestore, recargas reales por PSE.
+
+Variables en Netlify → Site configuration → Environment variables (los secretos nunca van al repositorio):
 
 | Variable | Valor |
 | --- | --- |
-| `NEXT_PUBLIC_INNOVA_CUENTA` | ID de la empresa de Nodus Academy en INNOVA (la que recibe el dinero). |
-| `INNOVA_API` | Opcional. Por defecto `https://innovaloft.com`. |
+| `NEXT_PUBLIC_ACADEMIA_REAL` | `1` para encender el modo real. |
+| `FIREBASE_SERVICE_ACCOUNT` | Clave privada de la cuenta de servicio del proyecto (el JSON completo o en base64). Secreta. |
+| `INNOVAPAY_KEY` | Llave de comercio `ipk_…` que da InnovaPay → «Cobros desde otro sitio». Secreta. |
+| `INNOVAPAY_WEBHOOK_SECRET` | Secreto del aviso firmado de InnovaPay. Secreto. |
+| `INNOVAPAY_API` | Opcional. Por defecto `https://innovaloft.com`. |
+| `NODUS_SITIO` | Opcional. Por defecto `https://nodus-academy.netlify.app` (a donde vuelve el estudiante tras pagar). |
 
-Antes de activarlo, en INNOVA deben estar: la empresa con su cuenta InnovaPay certificada, la wallet de la academia
-activada para esa empresa, y los cursos publicados con sus lecciones y precios por módulo.
+En InnovaPay, la URL del aviso es `https://nodus-academy.netlify.app/api/webhooks/innovapay`.
+
+Pruebas: `npm test` (corre las reglas y la base contra el emulador de Firestore).

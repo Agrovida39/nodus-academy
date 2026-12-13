@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CURSOS, INGRESO_MINIMO, RUTAS, duracion, leccionesCurso, pesos, precioCurso } from "@/lib/academia";
 import { leerBorradores, publicados } from "@/lib/academia-demo";
-import { api, CUENTA, type Catalogo } from "@/lib/innova";
+import { api, REAL, type Catalogo } from "@/lib/nodus";
 
 type Tarjeta = {
   id: string;
@@ -36,8 +36,8 @@ const deDemo = (borradores: string[]): Tarjeta[] =>
     modulos: c.modulos.map((m) => ({ titulo: m.titulo, videos: m.lecciones, minutos: m.minutos, precio: m.precio })),
   }));
 
-const deInnova = (c: Catalogo): Tarjeta[] =>
-  c.courses.map((x) => ({ id: x.id, titulo: x.title, resumen: x.summary, grupo: "", portada: x.photo, precio: x.price, minutos: x.minutes, videos: x.lessons, kit: null, modulos: x.modules.map((m) => ({ titulo: m.name || "Lecciones", videos: m.lessons, minutos: m.minutes, precio: m.price })) }));
+const deReal = (c: Catalogo): Tarjeta[] =>
+  c.courses.map((x) => ({ id: x.id, titulo: x.title, resumen: x.summary, grupo: x.category, portada: x.photo, precio: x.price, minutos: x.minutes, videos: x.lessons, kit: null, modulos: x.modules.map((m) => ({ titulo: m.name || "Lecciones", videos: m.lessons, minutos: m.minutes, precio: m.price })) }));
 
 function Icono({ nombre, tam = 48 }: { nombre: string; tam?: number }) {
   return <Image src={`/iconos/${nombre}.webp`} alt="" width={tam} height={tam} className="shrink-0 rounded-[22%]" style={{ width: tam, height: tam }} />;
@@ -76,28 +76,28 @@ function Alcanza({ precio, entrada, largo = false }: { precio: number; entrada: 
 }
 
 export default function Cursos() {
-  const [cursos, setCursos] = useState<Tarjeta[] | null>(CUENTA ? null : deDemo(["coaching"]));
+  const [cursos, setCursos] = useState<Tarjeta[] | null>(REAL ? null : deDemo(["coaching"]));
   const [entrada, setEntrada] = useState(INGRESO_MINIMO);
   const [grupo, setGrupo] = useState<string>("Todos");
   const [abierto, setAbierto] = useState<string | null>(null);
   const [falla, setFalla] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!CUENTA) {
+    if (!REAL) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- los borradores de la demostración viven en el navegador
       setCursos(deDemo(leerBorradores()));
       return;
     }
-    api<Catalogo>(`academia/catalogo?cuenta=${encodeURIComponent(CUENTA)}`, { publico: true })
+    api<Catalogo>("academia/catalogo", { publico: true })
       .then((c) => {
-        setCursos(deInnova(c));
+        setCursos(deReal(c));
         setEntrada(c.wallet.entry);
       })
       .catch((e) => setFalla(e instanceof Error ? e.message : "No pudimos cargar los cursos."));
   }, []);
 
   const curso = cursos?.find((c) => c.id === abierto) ?? null;
-  const grupos = CUENTA ? [] : RUTAS.filter((r) => cursos?.some((c) => c.grupo === r));
+  const grupos = REAL ? [...new Set((cursos ?? []).map((c) => c.grupo).filter(Boolean))] : RUTAS.filter((r) => cursos?.some((c) => c.grupo === r));
   const visibles = (cursos ?? []).filter((c) => grupo === "Todos" || c.grupo === grupo);
 
   if (curso)
@@ -130,7 +130,7 @@ export default function Cursos() {
             <Alcanza precio={curso.precio} entrada={entrada} largo />
           </p>
           {curso.kit && <p className="mt-2 text-sm text-white/65">Incluye {curso.kit}.</p>}
-          <Link href={CUENTA ? "/academia/estudiante" : `/academia/estudiante?curso=${curso.id}`} className="fondo-marca mt-4 block rounded-xl px-6 py-3.5 text-center text-lg font-extrabold">
+          <Link href={`/academia/estudiante?curso=${curso.id}`} className="fondo-marca mt-4 block rounded-xl px-6 py-3.5 text-center text-lg font-extrabold">
             Entrar y desbloquear
           </Link>
           <p className="mt-2 text-center text-xs text-white/55">Recargas por PSE. Lo que te sobre queda en tu wallet para otro curso.</p>
@@ -223,7 +223,7 @@ export default function Cursos() {
           ))}
         </ul>
       )}
-      {!CUENTA && cursos && <p className="mt-10 text-xs text-white/45">{CURSOS.length - cursos.length > 0 ? `${CURSOS.length - cursos.length} curso(s) en borrador no se muestran. ` : ""}Los cursos se montan y se publican desde el súper admin.</p>}
+      {!REAL && cursos && <p className="mt-10 text-xs text-white/45">{CURSOS.length - cursos.length > 0 ? `${CURSOS.length - cursos.length} curso(s) en borrador no se muestran. ` : ""}Los cursos se montan y se publican desde el súper admin.</p>}
     </main>
   );
 }
