@@ -1,3 +1,11 @@
 [build]
   command = "npm run build"
   publish = ".next"
+
+# Escaneo de secretos de Netlify.
+# Estos valores son públicos a propósito: la clave web de Firebase y el dominio de ingreso
+# tienen que ir dentro de la página para que funcione el login. La clave privada del servidor
+# (FIREBASE_SERVICE_ACCOUNT) y las llaves de InnovaPay NO están aquí: se siguen revisando.
+[build.environment]
+  SECRETS_SCAN_OMIT_KEYS = "NEXT_PUBLIC_FIREBASE_API_KEY,NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,NEXT_PUBLIC_ACADEMIA_REAL,NODUS_PROJECT_ID"
+  SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES = "AIzaSyDcBIkuVFs7SGyV4OLrkFC6GAAamF1InRo"
