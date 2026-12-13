@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
-import { bunnyConectado, estadosBunny, prepararSubida, reproductorBunny } from "../src/server/bunny.ts";
+import { borrarVideoBunny, bunnyConectado, estadosBunny, prepararSubida, reproductorBunny, traerVideoBunny, videosBunny } from "../src/server/bunny.ts";
 import { ErrorAcademia, limpiarCurso, videoBunny } from "../src/server/reglas.ts";
 
 const GUID = "0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0";
@@ -21,8 +21,19 @@ before(async () => {
       const json = (estado, d) => res.writeHead(estado, { "content-type": "application/json" }).end(JSON.stringify(d));
       if (req.headers.accesskey !== "llave-api") return json(401, { error: "llave" });
       if (req.method === "POST" && req.url === "/library/lib-9/videos") return json(200, { guid: GUID, title: JSON.parse(cuerpo).title });
+      if (req.method === "GET" && req.url?.startsWith("/library/lib-9/videos?")) {
+        const items = Object.entries(videos).map(([guid, v]) => ({ guid, title: v.title ?? "", dateUploaded: v.fecha ?? "2026-12-01T10:00:00Z", storageSize: v.peso ?? 0, ...v })).reverse();
+        return json(200, { totalItems: items.length, currentPage: 1, itemsPerPage: 25, items });
+      }
+      if (req.method === "POST" && req.url === "/library/lib-9/videos/fetch") {
+        const b = JSON.parse(cuerpo);
+        if (!/^https:\/\//.test(b.url)) return json(400, { success: false, message: "Invalid URL", statusCode: 400 });
+        videos["99999999-8888-7777-6666-555555555555"] = { title: b.title, status: 1, length: 0, peso: 2_500_000, fecha: "2026-12-13T10:00:00Z", fuente: b.url };
+        return json(200, { success: true, message: "OK", statusCode: 200 });
+      }
       const m = /^\/library\/lib-9\/videos\/([\w-]+)$/.exec(req.url ?? "");
       if (req.method === "GET" && m) return videos[m[1]] ? json(200, videos[m[1]]) : json(404, {});
+      if (req.method === "DELETE" && m) return videos[m[1]] ? (delete videos[m[1]], json(200, { success: true })) : json(404, {});
       json(404, {});
     });
   });
@@ -82,4 +93,27 @@ test("el curso guarda un video subido como bunny:<id>", () => {
   const c = limpiarCurso({ titulo: "Curso", precio: 100_000, modulos: [{ nombre: "Uno" }], lecciones: [{ id: "a", modulo: "Uno", titulo: "A", video: `bunny:${GUID}` }] });
   assert.deepEqual(c.videos, { a: `bunny:${GUID}` });
   assert.throws(() => limpiarCurso({ titulo: "Curso", precio: 100_000, modulos: [{ nombre: "Uno" }], lecciones: [{ id: "a", modulo: "Uno", titulo: "A", video: "bunny:../../x" }] }), /no es válido/);
+});
+
+test("lista de videos, traer uno desde un enlace y borrarlo", async () => {
+  const antes = (await videosBunny()).total;
+  await assert.rejects(traerVideoBunny("http://inseguro.example/v.mp4", "x"), /https/);
+  const r = await traerVideoBunny("https://nodus.example/clase.mp4", "Clase de prueba");
+  assert.equal(r.guid, "99999999-8888-7777-6666-555555555555");
+  assert.equal(r.video, `bunny:${r.guid}`);
+  assert.match(r.titulo, /^Clase de prueba · [0-9a-z]+$/, "el título lleva una marca para encontrarlo");
+  const lista = await videosBunny();
+  assert.equal(lista.total, antes + 1);
+  assert.deepEqual({ ...lista.videos.find((v) => v.guid === r.guid), subidoMs: 0 }, { guid: r.guid, titulo: r.titulo, estado: "procesando", progreso: 0, segundos: 0, megas: 2.5, subidoMs: 0 });
+  await borrarVideoBunny(r.guid);
+  assert.equal((await videosBunny()).total, antes);
+  await assert.rejects(borrarVideoBunny(r.guid), /no existe/);
+  await assert.rejects(borrarVideoBunny("../x"), /no existe/);
+});
+
+test("una llave de Bunny equivocada se nota en la lista", async () => {
+  const antes = process.env.BUNNY_API_KEY;
+  process.env.BUNNY_API_KEY = "otra";
+  await assert.rejects(videosBunny(), (e) => e instanceof ErrorAcademia && e.datos.code === "bunny_llave");
+  process.env.BUNNY_API_KEY = antes;
 });

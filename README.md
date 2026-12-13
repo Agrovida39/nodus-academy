@@ -126,4 +126,18 @@ Videos protegidos con Bunny Stream (opcional; sin esto se pegan enlaces de YouTu
 
 En InnovaPay, la URL del aviso es `https://nodus-academy.netlify.app/api/webhooks/innovapay`.
 
+### Conector de Claude (MCP)
+
+`POST /api/mcp` es un conector MCP (HTTP, sin sesión) para que Claude revise y pruebe la academia en vivo: estado de la
+base, de Bunny y de InnovaPay, cursos, videos de Bunny y recargas. La llave se crea en el súper admin → pestaña
+**Claude**; se ve una sola vez y en la base solo queda su huella (colección `llaves_claude`). Va en la cabecera
+`X-Nodus-Key: nds_…` (o `Authorization: Bearer nds_…`). Cada llamada queda en `auditoria_claude`. El conector crea
+cursos en borrador y solo publica con la herramienta `cambiar_estado`, después de confirmarlo con la persona.
+
+Desde Claude Code en un computador:
+
+```bash
+claude mcp add --transport http nodus https://nodus-academy.netlify.app/api/mcp --header "X-Nodus-Key: <la llave>"
+```
+
 Pruebas: `npm test` (corre las reglas y la base contra el emulador de Firestore).

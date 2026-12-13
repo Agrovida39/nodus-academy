@@ -260,22 +260,42 @@ export async function guardarCurso(db: Firestore, id: string | null, datos: unkn
   return { id: ref.id, falta };
 }
 
+/**
+ * Lo que impide publicar un curso, sin cambiar nada: temario incompleto o videos de Bunny que todavía se procesan o
+ * fallaron. Vacío = se puede publicar.
+ */
+export async function revisarPublicacion(db: Firestore, id: string, videos: PlataformaVideo = bunny): Promise<{ curso: CursoAdmin; falta: string[] }> {
+  const curso = (await cursosAdmin(db)).find((c) => c.id === id);
+  if (!curso) throw new ErrorAcademia("Ese curso no existe.", null, 404);
+  if (curso.falta.length) return { curso, falta: curso.falta };
+  // Los videos subidos a Bunny tienen que estar procesados antes de publicar.
+  const enBunny = curso.lecciones.map((l) => ({ l, guid: videoBunny(curso.videos[l.id]) })).filter((x): x is { l: LeccionBase; guid: string } => Boolean(x.guid));
+  if (!enBunny.length) return { curso, falta: [] };
+  if (!videos.conectado()) throw new ErrorAcademia("Este curso tiene videos subidos a Bunny, pero Bunny no está conectado.", { code: "sin_bunny" }, 503);
+  const est = await videos.estados(enBunny.map((x) => x.guid));
+  const falta = enBunny.filter((x) => est[x.guid]?.estado !== "listo").map((x) => `El video «${x.l.titulo}» ${est[x.guid]?.estado === "error" ? "falló en Bunny: súbelo de nuevo" : "todavía se está procesando en Bunny"}.`);
+  return { curso, falta };
+}
+
 export async function cambiarEstado(db: Firestore, id: string, estado: "publicado" | "borrador", videos: PlataformaVideo = bunny) {
-  const lista = (await cursosAdmin(db)).find((c) => c.id === id);
-  if (!lista) throw new ErrorAcademia("Ese curso no existe.", null, 404);
-  if (estado === "publicado" && lista.falta.length) throw new ErrorAcademia(`Todavía no se puede publicar. ${lista.falta[0]}`, { falta: lista.falta });
   if (estado === "publicado") {
-    // Los videos subidos a Bunny tienen que estar procesados antes de publicar.
-    const enBunny = lista.lecciones.map((l) => ({ l, guid: videoBunny(lista.videos[l.id]) })).filter((x): x is { l: LeccionBase; guid: string } => Boolean(x.guid));
-    if (enBunny.length) {
-      if (!videos.conectado()) throw new ErrorAcademia("Este curso tiene videos subidos a Bunny, pero Bunny no está conectado.", { code: "sin_bunny" }, 503);
-      const est = await videos.estados(enBunny.map((x) => x.guid));
-      const falta = enBunny.filter((x) => est[x.guid]?.estado !== "listo").map((x) => `El video «${x.l.titulo}» ${est[x.guid]?.estado === "error" ? "falló en Bunny: súbelo de nuevo" : "todavía se está procesando en Bunny"}.`);
-      if (falta.length) throw new ErrorAcademia(`Todavía no se puede publicar. ${falta[0]}`, { falta });
-    }
-  }
+    const { falta } = await revisarPublicacion(db, id, videos);
+    if (falta.length) throw new ErrorAcademia(`Todavía no se puede publicar. ${falta[0]}`, { falta });
+  } else if (!idValido(id) || !(await cursoRef(db, id).get()).exists) throw new ErrorAcademia("Ese curso no existe.", null, 404);
   await cursoRef(db, id).update({ estado, actualizadoMs: Date.now() });
   return { ok: true, estado };
+}
+
+/** Borra un curso en borrador que nadie ha comprado (para limpiar pruebas). Un curso publicado o vendido no se borra. */
+export async function borrarCurso(db: Firestore, id: string) {
+  const ref = idValido(id) ? cursoRef(db, id) : null;
+  const s = ref ? await ref.get() : null;
+  if (!ref || !s?.exists) throw new ErrorAcademia("Ese curso no existe.", null, 404);
+  if (s.data()?.estado === "publicado") throw new ErrorAcademia("Un curso publicado no se borra: pásalo a borrador primero.");
+  const [m, v] = await Promise.all([db.collection("matriculas").where("cursoId", "==", id).limit(1).get(), db.collection("ventas").where("cursoId", "==", id).limit(1).get()]);
+  if (!m.empty || !v.empty) throw new ErrorAcademia("Este curso ya tiene estudiantes o ventas: no se puede borrar.");
+  await db.recursiveDelete(ref);
+  return { ok: true };
 }
 
 /** Números del súper admin, calculados sobre la base real. */

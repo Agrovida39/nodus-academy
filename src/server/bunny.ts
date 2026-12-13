@@ -82,6 +82,68 @@ export async function estadosBunny(ids: string[]): Promise<Record<string, Estado
 
 export const bunny: PlataformaVideo = { conectado: bunnyConectado, estados: estadosBunny };
 
+// ─────────────── Para el conector de Claude (pruebas en vivo y la herramienta de cursos con IA) ───────────────
+
+export type VideoBunny = EstadoVideo & { guid: string; titulo: string; megas: number; subidoMs: number };
+
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function aVideo(d: Record<string, unknown>): VideoBunny {
+  return {
+    guid: String(d.guid ?? ""),
+    titulo: typeof d.title === "string" ? d.title : "",
+    ...aEstado(d),
+    megas: Math.round((Number(d.storageSize) || 0) / 10_000) / 100,
+    subidoMs: Date.parse(String(d.dateUploaded ?? "")) || 0,
+  };
+}
+
+/** Los videos de la biblioteca, del más nuevo al más viejo. Si la llave no sirve, lanza el error de la llave. */
+export async function videosBunny(pagina = 1, porPagina = 25): Promise<{ total: number; videos: VideoBunny[] }> {
+  exigirConexion();
+  const res = await llamar(`/videos?page=${Math.max(1, Math.floor(pagina))}&itemsPerPage=${Math.min(100, Math.max(1, Math.floor(porPagina)))}&orderBy=date`);
+  const d = (await res.json().catch(() => null)) as { totalItems?: unknown; items?: unknown } | null;
+  if (!res.ok || !d) throw new ErrorAcademia("Bunny no entregó la lista de videos.", { code: "bunny" }, 502);
+  return { total: Number(d.totalItems) || 0, videos: (Array.isArray(d.items) ? d.items : []).map((x) => aVideo(x as Record<string, unknown>)) };
+}
+
+/**
+ * Bunny descarga el video desde un enlace público (https) y lo procesa como si se hubiera subido. Sirve para probar sin
+ * un navegador y para los videos que haga la herramienta de cursos con IA.
+ */
+export async function traerVideoBunny(url: string, titulo: string): Promise<{ video: string | null; guid: string | null; titulo: string }> {
+  exigirConexion();
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    throw new ErrorAcademia("El enlace del video no es válido.");
+  }
+  if (u.protocol !== "https:") throw new ErrorAcademia("El enlace del video debe empezar por https://.");
+  // La respuesta de Bunny no trae el identificador del video nuevo: el título lleva una marca única para encontrarlo.
+  const nombre = `${(titulo.trim() || "Video").slice(0, 120)} · ${Date.now().toString(36)}`;
+  const res = await llamar("/videos/fetch", { method: "POST", body: JSON.stringify({ url: u.toString(), title: nombre }) });
+  const d = (await res.json().catch(() => null)) as { success?: unknown; message?: unknown } | null;
+  if (!res.ok || d?.success === false) throw new ErrorAcademia(`Bunny no pudo traer el video${typeof d?.message === "string" && d.message ? `: ${d.message}` : ""}.`, { code: "bunny" }, 502);
+  for (let intento = 0; intento < 5; intento++) {
+    const hallado = (await videosBunny(1, 50)).videos.find((v) => v.titulo === nombre && GUID.test(v.guid));
+    if (hallado) return { video: `bunny:${hallado.guid.toLowerCase()}`, guid: hallado.guid.toLowerCase(), titulo: nombre };
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  return { video: null, guid: null, titulo: nombre };
+}
+
+export async function borrarVideoBunny(guid: string): Promise<void> {
+  exigirConexion();
+  if (!GUID.test(guid)) throw new ErrorAcademia("Ese video no existe.", null, 404);
+  const res = await llamar(`/videos/${guid}`, { method: "DELETE" });
+  if (res.status === 404) throw new ErrorAcademia("Ese video no existe en Bunny.", null, 404);
+  if (!res.ok) throw new ErrorAcademia("Bunny no pudo borrar el video.", { code: "bunny" }, 502);
+}
+
+/** ¿Qué llaves de Bunny hay? (sin mostrarlas). */
+export const llavesBunny = () => ({ biblioteca: biblioteca() || null, llaveApi: Boolean(llaveApi()), llaveToken: Boolean(llaveToken()) });
+
 /**
  * Enlace del reproductor de Bunny para un estudiante que ya tiene acceso. Con la llave de token (BUNNY_TOKEN_KEY y la
  * protección de token activa en la biblioteca) el enlace vence: compartirlo no sirve.

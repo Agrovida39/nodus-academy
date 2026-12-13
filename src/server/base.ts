@@ -26,7 +26,14 @@ export function base(): Firestore {
   const llave = llavePrivada();
   if (!llave && !process.env.FIRESTORE_EMULATOR_HOST) throw new ErrorAcademia("La academia todavía no está conectada a su base de datos.", { code: "sin_base" }, 503);
   const app = getApps()[0] ?? initializeApp(llave ? { credential: cert({ projectId: llave.project_id || PROYECTO, clientEmail: llave.client_email, privateKey: llave.private_key }), projectId: llave.project_id || PROYECTO } : { projectId: PROYECTO });
-  db = getFirestore(app);
-  db.settings({ ignoreUndefinedProperties: true });
+  const firestore = getFirestore(app);
+  // La conexión es una sola para todo el servidor, pero cada ruta puede cargar su propia copia de este archivo: si otra
+  // ya la configuró (y la usó), volver a configurarla lanza un error. Ya quedó configurada igual, así que se sigue.
+  try {
+    firestore.settings({ ignoreUndefinedProperties: true });
+  } catch {
+    /* ya configurada por otra ruta */
+  }
+  db = firestore;
   return db;
 }
