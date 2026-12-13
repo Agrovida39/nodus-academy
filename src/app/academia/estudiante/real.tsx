@@ -5,7 +5,7 @@
 // decide ningún precio ni se guarda dinero.
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BotonGoogle, Separador } from "../google";
+import { BotonGoogle, CrearClave, Separador } from "../google";
 import { duracion, pesos } from "@/lib/academia";
 import { api, ErrorApi, ingresar, leerSesion, salir, SITIO_INNOVA, type Aula, type Catalogo, type CobroCreado, type CursoReal, type EstadoPago, type Leccion, type MiCurso, type WalletReal } from "@/lib/innova";
 
@@ -352,6 +352,9 @@ function Ingreso({ academia, entrar }: { academia: string; entrar: (email: strin
           {ocupado ? "Entrando…" : "Entrar"}
         </button>
       </form>
+      <div>
+        <CrearClave email={email} fallo={setError} />
+      </div>
       <p className="mt-4 text-sm text-white/70">
         ¿Primera vez?{" "}
         <a href={`${SITIO_INNOVA}/registro`} target="_blank" rel="noreferrer" className="font-bold text-cian underline underline-offset-4">

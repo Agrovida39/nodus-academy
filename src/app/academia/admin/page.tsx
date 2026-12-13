@@ -5,7 +5,7 @@
 // «Nodus IA» responde preguntas sobre esos mismos datos.
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import { BotonGoogle, Separador } from "../google";
+import { BotonGoogle, CrearClave, Separador } from "../google";
 import { CURSOS, leccionesCurso, pesos, precioCurso } from "@/lib/academia";
 import { esSuperAdmin, guardarBorradores, leerBorradores } from "@/lib/academia-demo";
 import { ingresar, leerSesion, salir } from "@/lib/innova";
@@ -150,6 +150,7 @@ function Acceso({ entrar }: { entrar: (email: string) => void }) {
             {ocupado ? "Entrando…" : "Entrar"}
           </button>
         </form>
+        <CrearClave email={email} fallo={setError} />
         <p className="mt-4 text-xs text-white/55">Es el mismo usuario con el que entras a INNOVA: con Google o con correo y contraseña.</p>
       </section>
     </main>

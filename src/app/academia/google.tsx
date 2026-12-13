@@ -3,7 +3,7 @@
 // Botón «Entrar con Google» de la academia: abre la ventana de Google con el mismo usuario de INNOVA.
 
 import { useEffect, useState } from "react";
-import { ingresarConGoogle, prepararGoogle, type Sesion } from "@/lib/innova";
+import { enviarEnlaceClave, ingresarConGoogle, prepararGoogle, type Sesion } from "@/lib/innova";
 
 export function BotonGoogle({ entrar, fallo, bloqueado = false }: { entrar: (s: Sesion) => void | Promise<void>; fallo: (mensaje: string | null) => void; bloqueado?: boolean }) {
   const [ocupado, setOcupado] = useState(false);
@@ -44,5 +44,40 @@ export function Separador() {
       <span className="h-px flex-1 bg-white/15" />o con tu correo
       <span className="h-px flex-1 bg-white/15" />
     </p>
+  );
+}
+
+/** «No tengo contraseña»: manda al correo escrito el enlace para crearla. Sirve a quien siempre ha entrado con Google. */
+export function CrearClave({ email, fallo }: { email: string; fallo: (mensaje: string | null) => void }) {
+  const [estado, setEstado] = useState<"" | "enviando" | "enviado">("");
+  const [destino, setDestino] = useState("");
+  if (estado === "enviado")
+    return (
+      <p role="status" className="mt-4 rounded-xl border border-emerald-300/40 bg-emerald-300/10 px-4 py-3 text-sm font-semibold text-emerald-100">
+        Si {destino} tiene usuario, le llegó un correo con el enlace para crear la contraseña. Ábrelo, créala y vuelve aquí a entrar. Revisa también la carpeta de spam.
+      </p>
+    );
+  return (
+    <button
+      type="button"
+      disabled={estado === "enviando"}
+      onClick={async () => {
+        const correo = email.trim();
+        if (!/^\S+@\S+\.\S+$/.test(correo)) return fallo("Escribe tu correo arriba y vuelve a tocar «No tengo contraseña».");
+        setEstado("enviando");
+        fallo(null);
+        try {
+          await enviarEnlaceClave(correo);
+          setDestino(correo);
+          setEstado("enviado");
+        } catch (e) {
+          setEstado("");
+          fallo(e instanceof Error ? e.message : "No pudimos enviar el correo.");
+        }
+      }}
+      className="mt-4 text-sm font-bold text-cian underline underline-offset-4 disabled:opacity-50"
+    >
+      {estado === "enviando" ? "Enviando el correo…" : "No tengo contraseña o la olvidé"}
+    </button>
   );
 }

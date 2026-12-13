@@ -64,6 +64,21 @@ export async function ingresar(email: string, clave: string): Promise<Sesion> {
   return s;
 }
 
+/** Envía al correo el enlace para crear o cambiar la contraseña (sirve aunque el usuario se haya creado con Google). */
+export async function enviarEnlaceClave(email: string): Promise<void> {
+  const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${LLAVE_WEB}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-firebase-locale": "es" },
+    body: JSON.stringify({ requestType: "PASSWORD_RESET", email: email.trim() }),
+  }).catch(() => null);
+  if (res?.ok) return;
+  const d = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
+  const codigo = String(d?.error?.message ?? "").split(" ")[0];
+  // Si el correo no tiene usuario no se dice: la respuesta es la misma para cualquiera que pregunte.
+  if (codigo === "EMAIL_NOT_FOUND") return;
+  throw new ErrorApi(ERRORES_INGRESO[codigo] ?? "No pudimos enviar el correo. Revisa tu conexión e intenta de nuevo.", res?.status ?? 0);
+}
+
 // Proyecto de usuarios de INNOVA donde se abre la ventana de Google (dato público, igual que la llave web).
 const DOMINIO_INGRESO = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ?? "gen-lang-client-0937081077.firebaseapp.com";
 
