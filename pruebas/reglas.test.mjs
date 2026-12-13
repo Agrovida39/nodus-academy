@@ -93,6 +93,7 @@ test("editor de cursos: limpia, ordena y dice qué falta para publicar", () => {
     lecciones: [{ id: "l2", modulo: "Dos", titulo: "B", minutos: 12 }, { id: "l1", modulo: "Uno", titulo: "A", minutos: 10, gratis: true, video: "https://youtu.be/dQw4w9WgXcQ" }],
   });
   assert.equal(c.titulo, "Crea contenido con IA");
+  assert.deepEqual(c.modulos, [{ nombre: "Uno", precio: null }, { nombre: "Dos", precio: null }]);
   assert.deepEqual(c.lecciones.map((l) => l.id), ["l1", "l2"], "las lecciones siguen el orden de los módulos");
   assert.deepEqual(c.videos, { l1: "https://youtu.be/dQw4w9WgXcQ" });
   assert.deepEqual(c.aliado, { nombre: "Aliado 01", parte: 70 });
@@ -105,7 +106,7 @@ test("editor de cursos: limpia, ordena y dice qué falta para publicar", () => {
   assert.throws(() => limpiarCurso({ ...base, precio: -1000 }), /miles de pesos/);
   assert.throws(() => limpiarCurso({ ...base, portada: "http://x.co/a.jpg" }), /https/);
   assert.throws(() => limpiarCurso({ ...base, modulos: [{ nombre: "Uno" }, { nombre: "Uno" }] }), /dos módulos/);
-  assert.throws(() => limpiarCurso({ ...base, modulos: [{ nombre: "Uno", precio: 500 }] }), /miles de pesos/);
+  assert.deepEqual(limpiarCurso({ ...base, modulos: [{ nombre: "Uno", precio: 500 }] }).modulos, [{ nombre: "Uno", precio: null }], "el curso se vende completo: el módulo no guarda precio");
   assert.throws(() => limpiarCurso({ ...base, lecciones: [{ id: "a", titulo: "A", modulo: "Otro" }] }), /módulo que no existe/);
   assert.throws(() => limpiarCurso({ ...base, lecciones: [{ id: "a", titulo: "A", modulo: "Uno" }, { id: "a", titulo: "B", modulo: "Uno" }] }), /identificador único/);
   assert.throws(() => limpiarCurso({ ...base, lecciones: [{ id: "a", titulo: "A", modulo: "Uno", video: "ftp://x" }] }), /no es válido/);

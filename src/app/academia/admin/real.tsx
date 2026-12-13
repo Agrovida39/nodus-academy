@@ -75,7 +75,7 @@ function aCuerpo(f: Form) {
     precio: plata(f.precio),
     portada: f.portada.trim() || null,
     aliado: f.aliado.trim() ? { nombre: f.aliado.trim(), parte: Number(f.parte) || 0 } : null,
-    modulos: f.modulos.map((m) => ({ nombre: m.nombre.trim(), precio: m.precio.trim() ? plata(m.precio) : null })),
+    modulos: f.modulos.map((m) => ({ nombre: m.nombre.trim(), precio: null })),
     lecciones: f.modulos.flatMap((m) => m.videos.map((v) => ({ id: v.id, modulo: m.nombre.trim(), titulo: v.titulo, minutos: Number(v.minutos) || 0, gratis: v.gratis, video: v.video.trim() }))),
   };
 }
@@ -346,7 +346,6 @@ function Editor({ inicial, estado, volver, guardado }: { inicial: Form; estado: 
     }
   }
 
-  const sueltos = f.modulos.reduce((s, m) => s + plata(m.precio), 0);
   return (
     <section className="mt-6">
       <button onClick={volver} className="text-sm font-bold text-white/70 hover:text-white">
@@ -377,7 +376,7 @@ function Editor({ inicial, estado, volver, guardado }: { inicial: Form; estado: 
           </select>
         </label>
         <label className="grid gap-1 text-sm font-bold">
-          Precio del curso completo
+          Precio del curso
           <input className={campo} inputMode="numeric" value={f.precio} onChange={(e) => poner({ precio: e.target.value })} placeholder="150000" />
           <span className="text-xs font-semibold text-white/50">{plata(f.precio) ? pesos(plata(f.precio)) : "En pesos. 0 = gratis."}</span>
         </label>
@@ -397,20 +396,15 @@ function Editor({ inicial, estado, volver, guardado }: { inicial: Form; estado: 
 
       <h3 className="mt-6 text-lg font-extrabold">Módulos y videos</h3>
       <p className="mt-1 text-sm text-white/60">
-        Pega el enlace de YouTube (oculto) o Vimeo de cada video. El precio suelto de un módulo es opcional.
-        {sueltos > 0 && ` Los módulos sueltos suman ${pesos(sueltos)}.`}
+        Pega el enlace de YouTube (oculto) o Vimeo de cada video. El curso se vende completo: los módulos solo ordenan los videos.
       </p>
       <div className="mt-3 space-y-3">
         {f.modulos.map((m, i) => (
           <div key={m.clave} className="rounded-2xl border border-white/10 bg-noche-800 p-4">
-            <div className="grid gap-2 sm:grid-cols-[1fr_180px_auto]">
+            <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
               <label className="grid gap-1 text-xs font-bold text-white/70">
                 Módulo {i + 1}
                 <input className={campo} value={m.nombre} onChange={(e) => ponerModulo(m.clave, { nombre: e.target.value })} />
-              </label>
-              <label className="grid gap-1 text-xs font-bold text-white/70">
-                Precio suelto
-                <input className={campo} inputMode="numeric" value={m.precio} onChange={(e) => ponerModulo(m.clave, { precio: e.target.value })} placeholder="Solo con el curso" />
               </label>
               <button
                 onClick={() => poner({ modulos: f.modulos.filter((x) => x.clave !== m.clave) })}

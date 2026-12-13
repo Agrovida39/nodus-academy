@@ -24,9 +24,9 @@ export const POST = (req: Request, { params }: Ruta) =>
     const { id } = await params;
     const b = await cuerpo(req);
     if (b.action === "pagar-saldo") {
-      const modulos = b.modules === undefined || b.modules === null ? null : Array.isArray(b.modules) && b.modules.every((m) => typeof m === "string") ? (b.modules as string[]) : undefined;
-      if (modulos === undefined) throw new ErrorAcademia("Elige el módulo que quieres desbloquear.");
-      return comprar(base(), u, id, modulos);
+      // Los cursos se compran completos: no se aceptan módulos sueltos.
+      if (b.modules !== undefined && b.modules !== null) throw new ErrorAcademia("Los cursos se compran completos.");
+      return comprar(base(), u, id, null);
     }
     if (b.action === "inscribir") return inscribir(base(), u, id);
     if (b.action === "avance" && typeof b.lessonId === "string") return marcarVista(base(), u, id, b.lessonId, b.done !== false);

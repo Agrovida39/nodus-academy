@@ -588,10 +588,9 @@ function AulaCurso({ curso, volver, falloSesion, faltaSaldo, comprado }: { curso
               <>
                 <p className="text-sm text-white/80">
                   Curso completo: <b className="text-xl font-black text-white">{pesos(aula.fullPrice)}</b>
-                  {aula.fullPrice < aula.course.price && <span className="ml-2 text-xs text-white/55">ya descontamos lo que pagaste en módulos</span>}
                 </p>
                 <button disabled={ocupado} onClick={() => hacer({ action: "pagar-saldo" }, `Listo: desbloqueaste el curso completo «${curso.title}».`)} className={`${boton} fondo-marca`}>
-                  Desbloquear todo
+                  Desbloquear el curso
                 </button>
               </>
             ) : (
@@ -622,12 +621,8 @@ function AulaCurso({ curso, volver, falloSesion, faltaSaldo, comprado }: { curso
                     </div>
                     {abiertoModulo ? (
                       <span className="text-sm font-extrabold text-emerald-300">Desbloqueado ✓</span>
-                    ) : m.price ? (
-                      <button disabled={ocupado} onClick={() => hacer({ action: "pagar-saldo", modules: [m.name] }, `Listo: desbloqueaste «${m.name}».`)} className={`${boton} w-full bg-white py-2.5 text-sm text-noche-900 sm:w-auto`}>
-                        Desbloquear {pesos(m.price)}
-                      </button>
                     ) : (
-                      <span className="text-xs font-semibold text-white/55">Con el curso completo</span>
+                      <span className="text-xs font-semibold text-white/55">Con el curso</span>
                     )}
                   </div>
                   <ul className="mt-3 divide-y divide-white/5">

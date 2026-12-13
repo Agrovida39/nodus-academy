@@ -172,10 +172,8 @@ export function limpiarCurso(x: unknown): CursoGuardado {
     const nombre = texto((m as Record<string, unknown>)?.nombre, 100);
     if (!nombre) throw new ErrorAcademia("Cada módulo necesita un nombre.");
     if (modulos.some((y) => y.nombre === nombre)) throw new ErrorAcademia(`Hay dos módulos llamados «${nombre}».`);
-    const p = (m as Record<string, unknown>).precio;
-    const n = p === null || p === undefined || p === "" || p === 0 ? null : Math.round(Number(p));
-    if (n !== null && (!Number.isInteger(n) || n < 1000 || n > RECARGA_MAX || n % 1000 !== 0)) throw new ErrorAcademia(`El precio del módulo «${nombre}» va en miles de pesos.`);
-    modulos.push({ nombre, precio: n });
+    // El curso se vende completo: un módulo no guarda precio propio.
+    modulos.push({ nombre, precio: null });
   }
   const lecciones: LeccionBase[] = [];
   const videos: Record<string, string> = {};

@@ -173,11 +173,10 @@ export default function Cursos() {
                 </p>
                 <p className="font-extrabold leading-snug">{m.titulo}</p>
               </div>
-              {m.precio ? <p className="shrink-0 text-sm font-black text-white/85">{pesos(m.precio)}</p> : null}
             </li>
           ))}
         </ol>
-        {curso.modulos.some((m) => m.precio) && <p className="mt-3 text-sm text-white/60">También puedes desbloquear solo el módulo que quieras. El primer video de cada curso es gratis.</p>}
+        <p className="mt-3 text-sm text-white/60">Pagas el curso una sola vez y desbloqueas todos sus módulos. El primer video es gratis.</p>
       </main>
     );
 

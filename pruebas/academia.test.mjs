@@ -55,7 +55,8 @@ test("súper admin: un curso nace en borrador y no se publica hasta tener sus vi
   assert.equal(c.courses.length, 3);
   const x = c.courses.find((y) => y.id === ia);
   assert.deepEqual({ title: x.title, price: x.price, lessons: x.lessons, minutes: x.minutes, photo: x.photo }, { title: "Crea contenido con IA", price: 150_000, lessons: 5, minutes: 50, photo: "/cursos/contenido-ia.webp" });
-  assert.deepEqual(x.modules, [{ name: "Fundamentos", lessons: 2, minutes: 20, price: 50_000 }, { name: "Producción", lessons: 2, minutes: 20, price: 60_000 }, { name: "Publicación", lessons: 1, minutes: 10, price: 70_000 }]);
+  // El curso se vende completo: aunque llegue un precio por módulo, no se guarda.
+  assert.deepEqual(x.modules, [{ name: "Fundamentos", lessons: 2, minutes: 20, price: null }, { name: "Producción", lessons: 2, minutes: 20, price: null }, { name: "Publicación", lessons: 1, minutes: 10, price: null }]);
   assert.ok(!JSON.stringify(c).includes("youtu"), "el catálogo no lleva enlaces de video");
   assert.deepEqual(c.wallet, { enabled: true, entry: 200_000, minTopup: 50_000, amounts: [50_000, 100_000, 200_000, 300_000, 500_000] });
   // Un curso publicado no se puede dejar incompleto.
@@ -135,48 +136,44 @@ test("aula: sin comprar solo se ve el video gratis", async () => {
   assert.deepEqual({ enrolled: a.enrolled, fullPrice: a.fullPrice, progress: a.progress }, { enrolled: false, fullPrice: 150_000, progress: 0 });
   assert.equal((await aula(db, ia, null)).lessons[1].locked, true, "sin ingresar también se ve el temario");
   assert.equal((await leccion(db, ia, "l1", ana)).embed, "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
-  await falla(leccion(db, ia, "l3", ana), /Desbloquea este módulo/, (e) => e.estado === 403);
-  await falla(marcarVista(db, ana, ia, "l3", true), /Desbloquea este módulo/);
+  await falla(leccion(db, ia, "l3", ana), /Desbloquea el curso/, (e) => e.estado === 403);
+  await falla(marcarVista(db, ana, ia, "l3", true), /Desbloquea el curso/);
   await falla(leccion(db, ia, "zz", ana), /no existe/);
 });
 
-test("compra de un módulo: descuenta el saldo y desbloquea solo ese módulo", async () => {
-  const r = await comprar(db, ana, ia, ["Producción"]);
-  assert.deepEqual(r, { ok: true, amount: 60_000, balance: 190_000, full: false, modules: ["Producción"] });
-  const a = await aula(db, ia, ana);
-  assert.deepEqual(a.lessons.map((l) => l.locked), [false, true, false, false, true]);
-  assert.deepEqual({ fullPrice: a.fullPrice, enrolled: a.enrolled }, { fullPrice: 90_000, enrolled: false });
-  assert.ok((await leccion(db, ia, "l4", ana)).embed);
-  await falla(leccion(db, ia, "l5", ana), /Desbloquea/);
-  await falla(leccion(db, ia, "l3", beto), /Desbloquea/, undefined);
-  await falla(comprar(db, ana, ia, ["Producción"]), /Ya tienes el módulo/);
-  await marcarVista(db, ana, ia, "l3", true);
-  await marcarVista(db, ana, ia, "l1", true);
-  assert.equal((await aula(db, ia, ana)).progress, 40);
-  await marcarVista(db, ana, ia, "l1", false);
-  assert.deepEqual((await misCursos(db, ana)).courses, [{ courseId: ia, title: "Crea contenido con IA", progress: 20, partial: true, certificate: null }]);
+test("no se venden módulos sueltos: el curso se compra completo", async () => {
+  await falla(comprar(db, ana, ia, ["Producción"]), /se compran completos/);
+  assert.equal((await estadoWallet(db, ana, pasarela)).balance, 250_000, "no se descontó nada");
+  assert.deepEqual((await aula(db, ia, ana)).lessons.map((l) => l.locked), [false, true, true, true, true]);
+  assert.deepEqual((await misCursos(db, ana)).courses, []);
 });
 
 test("compra sin saldo suficiente: no pasa nada y dice cuánto falta", async () => {
-  await falla(comprar(db, ana, caro, null), /Te faltan \$710\.000/, (e) => e.datos.code === "saldo" && e.datos.missing === 710_000 && e.datos.price === 900_000 && e.datos.balance === 190_000);
-  assert.equal((await estadoWallet(db, ana, pasarela)).balance, 190_000);
-  assert.deepEqual((await misCursos(db, ana)).courses.map((c) => c.courseId), [ia]);
+  await falla(comprar(db, ana, caro, null), /Te faltan \$650\.000/, (e) => e.datos.code === "saldo" && e.datos.missing === 650_000 && e.datos.price === 900_000 && e.datos.balance === 250_000);
+  assert.equal((await estadoWallet(db, ana, pasarela)).balance, 250_000);
+  assert.deepEqual((await misCursos(db, ana)).courses, []);
   await falla(comprar(db, beto, ia, null), /Te faltan \$150\.000/);
   await falla(comprar(db, ana, "no-existe", null), /no está disponible/);
 });
 
-test("curso completo: cobra solo lo que falta y dos clics a la vez no cobran doble", async () => {
+test("curso completo: cobra el precio una vez y dos clics a la vez no cobran doble", async () => {
   const intentos = await Promise.allSettled([comprar(db, ana, ia, null), comprar(db, ana, ia, null), comprar(db, ana, ia, null)]);
   const buenos = intentos.filter((x) => x.status === "fulfilled");
   assert.equal(buenos.length, 1, "solo una compra pasa");
-  assert.deepEqual(buenos[0].value, { ok: true, amount: 90_000, balance: 100_000, full: true, modules: [] });
+  assert.deepEqual(buenos[0].value, { ok: true, amount: 150_000, balance: 100_000, full: true, modules: [] });
   assert.ok(intentos.filter((x) => x.status === "rejected").every((x) => /Ya tienes este curso/.test(x.reason.message)));
   const a = await aula(db, ia, ana);
-  assert.deepEqual({ enrolled: a.enrolled, fullPrice: a.fullPrice, bloqueadas: a.lessons.filter((l) => l.locked).length, progress: a.progress }, { enrolled: true, fullPrice: 0, bloqueadas: 0, progress: 20 });
+  assert.deepEqual({ enrolled: a.enrolled, fullPrice: a.fullPrice, bloqueadas: a.lessons.filter((l) => l.locked).length, progress: a.progress }, { enrolled: true, fullPrice: 0, bloqueadas: 0, progress: 0 });
+  assert.ok((await leccion(db, ia, "l5", ana)).embed);
+  await falla(leccion(db, ia, "l3", beto), /Desbloquea el curso/);
   const w = await estadoWallet(db, ana, pasarela);
   assert.equal(w.balance, 100_000);
-  assert.deepEqual(w.movements.filter((m) => m.kind === "compra").map((m) => m.amount).sort((x, y) => x - y), [-90_000, -60_000]);
-  assert.equal((await misCursos(db, ana)).courses[0].partial, false);
+  assert.deepEqual(w.movements.filter((m) => m.kind === "compra").map((m) => m.amount), [-150_000]);
+  await marcarVista(db, ana, ia, "l3", true);
+  await marcarVista(db, ana, ia, "l1", true);
+  assert.equal((await aula(db, ia, ana)).progress, 40);
+  await marcarVista(db, ana, ia, "l1", false);
+  assert.deepEqual((await misCursos(db, ana)).courses, [{ courseId: ia, title: "Crea contenido con IA", progress: 20, partial: false, certificate: null }]);
 });
 
 test("curso gratis: se inscribe sin tocar el wallet; uno de pago no", async () => {
@@ -196,7 +193,7 @@ test("pasar un curso a borrador lo saca del catálogo y del aula", async () => {
 
 test("súper admin: los números salen de la base", async () => {
   const r = await resumenAdmin(db);
-  assert.deepEqual({ wallets: r.wallets, saldo: r.saldoEnWallets, recargas: r.recargas.n, recargado: r.recargas.total, ventas: r.ventas, publicados: r.cursosPublicados }, { wallets: 2, saldo: 100_000, recargas: 2, recargado: 250_000, ventas: { n: 2, total: 150_000, paraAliados: 60_000 }, publicados: 2 });
+  assert.deepEqual({ wallets: r.wallets, saldo: r.saldoEnWallets, recargas: r.recargas.n, recargado: r.recargas.total, ventas: r.ventas, publicados: r.cursosPublicados }, { wallets: 2, saldo: 100_000, recargas: 2, recargado: 250_000, ventas: { n: 1, total: 150_000, paraAliados: 60_000 }, publicados: 2 });
   assert.equal(r.ultimosCobros.length, 3);
   // Lo cargado menos lo gastado es el saldo: no se crea ni se pierde plata.
   assert.equal(r.recargas.total - r.ventas.total, r.saldoEnWallets);

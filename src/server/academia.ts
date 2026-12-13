@@ -25,7 +25,9 @@ function aCurso(id: string, d: DocumentData): Curso {
   const aliado = d.aliado && texto(d.aliado.nombre) ? { nombre: texto(d.aliado.nombre), parte: Math.min(100, num(d.aliado.parte)) } : null;
   return { id, titulo: texto(d.titulo), resumen: texto(d.resumen), grupo: texto(d.grupo), portada: texto(d.portada) || null, precio: num(d.precio), estado: d.estado === "publicado" ? "publicado" : "borrador", orden: Number(d.orden) || 0, aliado, modulos, lecciones };
 }
-const precios = (c: Curso) => Object.fromEntries(c.modulos.filter((m) => m.precio).map((m) => [m.nombre, m.precio as number]));
+// Los cursos se venden completos: los módulos solo ordenan los videos y no tienen precio propio (si un curso viejo
+// guardó precios por módulo, no se usan).
+const precios = (_c: Curso): Record<string, number> => ({});
 const cursoRef = (db: Firestore, id: string) => db.collection("cursos").doc(id);
 const walletRef = (db: Firestore, uid: string) => db.collection("wallets").doc(uid);
 const matriculaRef = (db: Firestore, cursoId: string, uid: string) => db.collection("matriculas").doc(`${cursoId}_${uid}`);
@@ -161,7 +163,7 @@ export async function leccion(db: Firestore, cursoId: string, leccionId: string,
   const [c, a] = [await cursoPublicado(db, cursoId), await accesoA(db, cursoId, u)];
   const l = c.lecciones.find((x) => x.id === leccionId);
   if (!l) throw new ErrorAcademia("Ese video no existe en este curso.", null, 404);
-  if (!puedeVer(a, l)) throw new ErrorAcademia("Desbloquea este módulo o el curso completo para ver este video.", { code: "bloqueado" }, 403);
+  if (!puedeVer(a, l)) throw new ErrorAcademia("Desbloquea el curso para ver este video.", { code: "bloqueado" }, 403);
   const v = (await cursoRef(db, cursoId).collection("privado").doc("videos").get()).data();
   return { id: l.id, title: l.titulo, module: l.modulo, embed: incrustar(v?.videos?.[l.id]), resources: [] };
 }
@@ -169,13 +171,14 @@ export async function leccion(db: Firestore, cursoId: string, leccionId: string,
 export async function marcarVista(db: Firestore, u: Usuario, cursoId: string, leccionId: string, vista: boolean) {
   const [c, a] = [await cursoPublicado(db, cursoId), await accesoA(db, cursoId, u)];
   const l = c.lecciones.find((x) => x.id === leccionId);
-  if (!l || !puedeVer(a, l)) throw new ErrorAcademia("Desbloquea este módulo o el curso completo para ver este video.", { code: "bloqueado" }, 403);
+  if (!l || !puedeVer(a, l)) throw new ErrorAcademia("Desbloquea el curso para ver este video.", { code: "bloqueado" }, 403);
   await matriculaRef(db, cursoId, u.uid).set({ uid: u.uid, email: u.email, cursoId, vistas: vista ? FieldValue.arrayUnion(l.id) : FieldValue.arrayRemove(l.id), actualizadoMs: Date.now() }, { merge: true });
   return { ok: true };
 }
 
 /** Compra con el saldo: descuenta del wallet y desbloquea en la misma transacción (o no pasa nada). */
 export async function comprar(db: Firestore, u: Usuario, cursoId: string, modulos: string[] | null) {
+  if (modulos !== null) throw new ErrorAcademia("Los cursos se compran completos.");
   if (!idValido(cursoId)) throw new ErrorAcademia("Este curso no está disponible.", null, 404);
   return db.runTransaction(async (t) => {
     const cs = await t.get(cursoRef(db, cursoId));
