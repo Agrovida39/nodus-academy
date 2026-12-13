@@ -6,6 +6,7 @@
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BotonGoogle, CrearClave, Separador } from "../google";
+import { PracticaClase, RepasoDeHoy } from "./practica";
 import { duracion, pesos } from "@/lib/academia";
 import { api, ErrorApi, ingresar, leerSesion, registrar, salir, type Aula, type Catalogo, type CobroCreado, type CursoReal, type EstadoPago, type Leccion, type MiCurso, type WalletReal } from "@/lib/nodus";
 
@@ -194,6 +195,7 @@ export default function PanelReal() {
                 ))}
               </div>
 
+              {vista === "inicio" && misCursos.length > 0 && <RepasoDeHoy falloSesion={fallo} />}
               {vista === "inicio" && (
                 <section className="mt-6">
                   {misCursos.length === 0 ? (
@@ -551,6 +553,7 @@ function AulaCurso({ curso, volver, falloSesion, faltaSaldo, comprado }: { curso
                 </button>
               )}
             </div>
+            {actual && !actual.locked && <PracticaClase key={leccion.id} cursoId={curso.id} leccionId={leccion.id} falloSesion={falloSesion} />}
             {leccion.resources.length > 0 && (
               <ul className="mt-2 flex flex-wrap gap-2 text-sm">
                 {leccion.resources.map((r) => (

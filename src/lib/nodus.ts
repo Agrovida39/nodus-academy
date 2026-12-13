@@ -240,3 +240,7 @@ export type MiCurso = { courseId: string; title: string; progress: number; parti
 export type EstadoPago = { ref: string; status: "pendiente" | "pagado" | "fallido" | "vencido"; amount: number; checkoutUrl: string | null; payUrl?: string | null; receiptNo: number | null; verifying?: boolean; conflict?: boolean; review?: boolean };
 export type CobroCreado = { ref: string; checkoutUrl: string; payUrl: string; amount: number };
 export type Leccion = { id: string; title: string; module: string; embed: string | null; resources: { name: string; url: string }[] };
+export type PreguntaPractica = { id: string; question: string; options: string[] };
+export type Practica = { questions: PreguntaPractica[]; answered: boolean; nextReviewMs: number | null };
+export type ResultadoPractica = { results: { id: string; correct: boolean; answer: number; explanation: string }[]; score: number; total: number; nextReviewMs: number };
+export type Repaso = { pending: number; questions: (PreguntaPractica & { courseId: string; course: string; lessonId: string; lesson: string })[] };

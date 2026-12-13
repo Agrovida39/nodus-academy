@@ -10,7 +10,7 @@ import { api, apiFlujo, ErrorApi } from "@/lib/nodus";
 type Llamada = { id: string; function: { name: string; arguments: string }; confirmar?: boolean };
 type Mensaje = { id: string; rol: "user" | "assistant" | "tool"; texto: string; llamadas?: Llamada[]; llamadaId?: string; herramienta?: string; ok?: boolean; adjuntos?: string[] };
 type ProyectoLista = { id: string; titulo: string; modulos: number; clases: number; cursoId: string | null };
-type Clase = { id: string; modulo: string; titulo: string; estado: string; escenas: number; avisos: string[]; video: string | null; detalle?: string; filtro: { nota: number; pasa: boolean; vigente: boolean } | null };
+type Clase = { id: string; modulo: string; titulo: string; estado: string; escenas: number; avisos: string[]; video: string | null; detalle?: string; filtro: { nota: number; pasa: boolean; vigente: boolean } | null; practica: { preguntas: number; vigentes: boolean; acierto: number | null; respuestas: number; rehacer: boolean } | null };
 type Proyecto = { id: string; titulo: string; contexto: string; voz: { proveedor: string; id: string; nombre: string }; cursoId: string | null; pensum: { modulos: { titulo: string; clases: { id: string }[] }[] } | null; clases: Clase[] };
 type Vista = { proyectos: ProyectoLista[]; proyecto: Proyecto; mensajes: Mensaje[]; conIa: boolean };
 type Evento = { t: "text"; v: string } | { t: "tool"; name: string } | { t: "done"; mensaje: { texto: string; llamadas: Llamada[] } } | { t: "error"; message: string };
@@ -31,6 +31,8 @@ const ACCION: Record<string, string> = {
   ver_guion: "Leyó un guion",
   guardar_guion: "Guardó un guion",
   revisar_guion: "Revisó un guion",
+  crear_preguntas: "Creó las preguntas de práctica",
+  aprendizaje: "Revisó cuánto se aprende",
   aprobar_guion: "Aprobó un guion",
   elegir_voz: "Cambió la voz",
   crear_curso_borrador: "Actualizó el curso en borrador",
@@ -506,6 +508,14 @@ export function NodusIA() {
                         {c.filtro && (
                           <p className={`text-xs ${!c.filtro.vigente ? "text-white/45" : c.filtro.pasa ? "text-emerald-200/90" : "text-rose-200/90"}`}>
                             Filtro anti-relleno: {c.filtro.nota}/100 {!c.filtro.vigente ? "· el guion cambió, falta revisarlo" : c.filtro.pasa ? "✓" : "✗ no pasa"}
+                          </p>
+                        )}
+                        {c.practica && (
+                          <p className={`text-xs ${c.practica.rehacer ? "text-rose-200/90" : !c.practica.vigentes ? "text-white/45" : "text-cyan-200/80"}`}>
+                            Preguntas de práctica: {c.practica.preguntas}
+                            {!c.practica.vigentes ? " · el guion cambió, hay que crearlas otra vez" : ""}
+                            {c.practica.acierto !== null ? ` · aciertan ${c.practica.acierto} % a la primera (${c.practica.respuestas} respuestas)` : ""}
+                            {c.practica.rehacer ? " · ✗ no se está entendiendo: rehacer" : ""}
                           </p>
                         )}
                         {c.estado === "error" && c.detalle && <p className="text-xs text-rose-200/80">✖ {c.detalle}</p>}

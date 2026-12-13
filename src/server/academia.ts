@@ -34,7 +34,7 @@ const walletRef = (db: Firestore, uid: string) => db.collection("wallets").doc(u
 const matriculaRef = (db: Firestore, cursoId: string, uid: string) => db.collection("matriculas").doc(`${cursoId}_${uid}`);
 const idValido = (id: string) => /^[\w-]{1,80}$/.test(id);
 
-async function cursoPublicado(db: Firestore, id: string): Promise<Curso> {
+export async function cursoPublicado(db: Firestore, id: string): Promise<Curso> {
   const s = idValido(id) ? await cursoRef(db, id).get() : null;
   const c = s?.exists ? aCurso(s.id, s.data()!) : null;
   if (!c || c.estado !== "publicado") throw new ErrorAcademia("Este curso no está disponible.", null, 404);
@@ -148,7 +148,7 @@ export async function revisarCobro(db: Firestore, referencia: string, pasarela: 
   return { ref: referencia, status: estado, amount: num(c.valor), checkoutUrl: estado === "pendiente" ? texto(c.pagar) || null : null, payUrl: texto(c.pagar) || null, receiptNo: null, review: c.estado === "revision" };
 }
 
-async function accesoA(db: Firestore, cursoId: string, u: Usuario | null) {
+export async function accesoA(db: Firestore, cursoId: string, u: Usuario | null) {
   return u ? accesoDe((await matriculaRef(db, cursoId, u.uid).get()).data()) : SIN_ACCESO;
 }
 

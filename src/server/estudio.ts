@@ -291,6 +291,8 @@ export async function verProyecto(db: Firestore, id: string) {
   const clases = await ref(db, id).collection("clases").get();
   const porId = new Map(clases.docs.map((d) => [d.id, d.data()]));
   const pensum = (x.pensum ?? null) as Pensum | null;
+  const { resumenAprendizaje } = await import("./practica.ts");
+  const medicion = await resumenAprendizaje(db, (x.cursoId as string) ?? null);
   return {
     id,
     titulo: texto(x.titulo),
@@ -301,7 +303,7 @@ export async function verProyecto(db: Firestore, id: string) {
     clases: (pensum?.modulos ?? []).flatMap((m) =>
       m.clases.map((c) => {
         const d = porId.get(c.id);
-        return { id: c.id, modulo: m.titulo, titulo: c.titulo, estado: (d?.estado as string) ?? "sin guion", escenas: Array.isArray(d?.escenas) ? d.escenas.length : 0, avisos: (d?.avisos as string[]) ?? [], video: (d?.video as string) ?? null, filtro: filtroDe(d), ...(d?.detalle ? { detalle: String(d.detalle) } : {}) };
+        return { id: c.id, modulo: m.titulo, titulo: c.titulo, estado: (d?.estado as string) ?? "sin guion", escenas: Array.isArray(d?.escenas) ? d.escenas.length : 0, avisos: (d?.avisos as string[]) ?? [], video: (d?.video as string) ?? null, filtro: filtroDe(d), practica: practicaDe(d, medicion.get(c.id)), ...(d?.detalle ? { detalle: String(d.detalle) } : {}) };
       }),
     ),
   };
@@ -358,6 +360,12 @@ function filtroDe(d: Record<string, unknown> | undefined) {
   if (!r || !Array.isArray(d?.escenas)) return null;
   return { nota: Number(r.nota) || 0, pasa: Boolean(r.pasa), vigente: r.huella === huellaGuion(d.escenas) };
 }
+/** Las preguntas de práctica de una clase (si siguen valiendo para el guion actual) y cuánto se aciertan. */
+function practicaDe(d: Record<string, unknown> | undefined, m: { aciertoPrimera: number | null; respuestas: number; rehacer: boolean } | undefined) {
+  const q = d?.preguntas as { lista?: unknown[]; huella?: string } | undefined;
+  if (!q || !Array.isArray(q.lista) || !Array.isArray(d?.escenas)) return null;
+  return { preguntas: q.lista.length, vigentes: q.huella === huellaGuion(d.escenas), acierto: m?.aciertoPrimera ?? null, respuestas: m?.respuestas ?? 0, rehacer: m?.rehacer ?? false };
+}
 /** Huella del guion: la revisión del filtro vale solo para esta versión exacta. */
 export const huellaGuion = (escenas: unknown) => createHash("sha256").update(JSON.stringify(escenas)).digest("hex").slice(0, 20);
 
@@ -407,6 +415,9 @@ export async function cursoDesdePensum(db: Firestore, proyecto: string, precio: 
     lecciones: p.pensum.modulos.flatMap((m, i) => m.clases.map((c, k) => ({ id: c.id, modulo: m.titulo, titulo: c.titulo, minutos: c.minutos, gratis: i === 0 && k === 0, ...(video.get(c.id) ? { video: video.get(c.id) } : {}) }))),
   };
   const r = await guardarCurso(db, p.cursoId, curso);
+  // Las preguntas de práctica viajan con el curso (con la respuesta: el documento es privado).
+  const preguntas = Object.fromEntries(clases.docs.filter((d) => Array.isArray(d.data().preguntas?.lista)).map((d) => [d.id, d.data().preguntas.lista]));
+  if (Object.keys(preguntas).length) await db.collection("cursos").doc(r.id).collection("privado").doc("preguntas").set({ preguntas }, { merge: true });
   await tocar(db, proyecto, { cursoId: r.id });
   return { cursoId: r.id, estado: "borrador", falta: r.falta };
 }
@@ -452,6 +463,16 @@ export const HERRAMIENTAS_ESTUDIO: HerramientaEstudio[] = [
     name: "guardar_guion",
     description: "Guarda (o reemplaza) el guion de una clase con el molde de escenas. Devuelve avisos si algo no cumple el molde: corrígelos y vuelve a guardar.",
     parameters: obj({ ...PROYECTO, clase: { type: "string" }, escenas: { type: "array", items: { type: "object", description: "{ id, etapa (gancho|costo|mapa|demo|calle|accion; la bienvenida no lleva), tipo, voz, ...campos del tipo }" } } }, ["clase", "escenas"]),
+  },
+  {
+    name: "crear_preguntas",
+    description: "Saca 3 preguntas de práctica de aplicación (un caso y qué hacer, 4 opciones y la explicación) del guion de una clase. El estudiante las responde al terminar la clase y le vuelven en repaso a los 2, 7, 21 y 60 días; sus respuestas miden qué tanto se aprende la clase. Córrelo después de aprobar_guion (y otra vez si el guion cambia). Cuesta unos centavos de OpenAI.",
+    parameters: obj({ ...PROYECTO, clase: { type: "string" } }, ["clase"]),
+  },
+  {
+    name: "aprendizaje",
+    description: "Qué tanto aprenden los estudiantes cada clase del curso de este proyecto: % de acierto a la primera y en el repaso. Las clases con menos de 60 % (con 10+ respuestas) salen para rehacer.",
+    parameters: obj(PROYECTO),
   },
   {
     name: "revisar_guion",
@@ -505,6 +526,16 @@ export async function usarEstudio(db: Firestore, nombre: string, a: Record<strin
       return notaDesdeEnlace(db, p, a.url, a.nombre);
     case "guardar_guion":
       return guardarGuion(db, p, a.clase, a.escenas);
+    case "crear_preguntas": {
+      const { crearPreguntas } = await import("./practica.ts");
+      return crearPreguntas(db, p, a.clase);
+    }
+    case "aprendizaje": {
+      const { cursoId } = await verProyecto(db, p);
+      if (!cursoId) throw new ErrorAcademia("Este proyecto todavía no tiene curso en la academia (crear_curso_borrador).");
+      const { aprendizaje } = await import("./practica.ts");
+      return aprendizaje(db, cursoId);
+    }
     case "revisar_guion": {
       const { revisarGuion } = await import("./critico.ts");
       return revisarGuion(db, p, a.clase);
