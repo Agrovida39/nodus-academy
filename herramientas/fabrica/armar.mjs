@@ -73,8 +73,9 @@ async function vozDe(escena, i, escenas, voz) {
     writeFileSync(mp3, Buffer.from(d.audio, "base64"));
     letras = { letras: d.letras, inicio: d.inicio, fin: d.fin };
   } else {
-    const { tarea } = await nodus("voz", { texto: escena.voz, voz: voz.id });
     let url = null;
+    if (voz.proveedor === "lucidvoice") url = (await nodus("voz_lucid", { texto: escena.voz, voz: voz.id })).url;
+    const tarea = url ? null : (await nodus("voz", { texto: escena.voz, voz: voz.id })).tarea;
     for (let k = 0; k < 90 && !url; k++) {
       await pausa(k < 5 ? 2500 : 4000);
       const e = await nodus("estado_voz", { tarea });

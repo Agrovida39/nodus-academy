@@ -139,6 +139,49 @@ export async function vozElevenLabs(t: unknown, vozId: unknown, antes?: unknown,
   return { audio: d.audio_base64, letras: d.alignment.characters, inicio: d.alignment.character_start_times_seconds, fin: d.alignment.character_end_times_seconds };
 }
 
+export const LUCIDVOICE = "https://voice.lucidbot.co/api/voice";
+const llaveLucid = () => (process.env.LUCIDVOICE_API_KEY ?? "").trim();
+
+/** Voz de LucidVoice (Lucid Bot): devuelve el enlace del mp3; los tiempos de cada palabra salen después con Whisper. */
+export async function vozLucid(t: unknown, vozId: unknown) {
+  const llave = llaveLucid();
+  if (!llave) throw new ErrorAcademia("Falta LUCIDVOICE_API_KEY en Netlify.", null, 503);
+  const text = texto(t, 2500);
+  const id = texto(vozId, 60);
+  if (!text || !/^[\w-]+$/.test(id)) throw new ErrorAcademia("Falta el texto o la voz.");
+  const r = await fetch(`${LUCIDVOICE}/text2speech`, { method: "POST", headers: { authorization: llave, "content-type": "application/json" }, body: JSON.stringify({ text, voiceId: id, language: "Spanish" }), signal: AbortSignal.timeout(25_000) });
+  const d = (await r.json().catch(() => null)) as { isSuccess?: boolean; url?: string; message?: string } | null;
+  if (r.status === 401) throw new ErrorAcademia("LucidVoice dice que la llave no es válida.", null, 502);
+  if (r.status === 403) throw new ErrorAcademia("Esa voz de LucidVoice no es tuya ni pública: impórtala primero en tu cuenta.", null, 502);
+  if (!r.ok || !d?.url || !/^https:\/\//.test(d.url)) throw new ErrorAcademia(`LucidVoice no hizo la voz (${r.status}${d?.message ? `: ${String(d.message).slice(0, 120)}` : ""}).`, null, 502);
+  return { url: d.url };
+}
+
+/** Las voces de la cuenta de LucidVoice (las propias y las importadas), con su muestra. */
+export async function vocesLucid(buscar?: unknown) {
+  const llave = llaveLucid();
+  if (!llave) throw new ErrorAcademia("Falta LUCIDVOICE_API_KEY en Netlify.", null, 503);
+  const q = new URLSearchParams({ page: "1", limit: "100", onlyPrivate: "1" });
+  const b = texto(buscar, 60);
+  if (b) q.set("search", b);
+  const r = await fetch(`${LUCIDVOICE}/public/list?${q}`, { headers: { authorization: llave }, signal: AbortSignal.timeout(10_000) });
+  if (!r.ok) throw new ErrorAcademia(`LucidVoice respondió ${r.status}.`, null, 502);
+  const d = (await r.json()) as { data?: unknown; items?: unknown };
+  const lista = (Array.isArray(d.data) ? d.data : Array.isArray(d.items) ? d.items : Array.isArray(d) ? d : []) as Record<string, unknown>[];
+  return lista.map((v) => ({ id: v.apiVoiceId, nombre: v.apiVoiceTitle, pais: v.country ?? null, sexo: v.sexo ?? null, publica: !!v.isPublic, muestra: v.previewUrl ?? null }));
+}
+
+/** ¿La llave de LucidVoice sirve y cuántos créditos quedan? */
+export async function revisarLucid(): Promise<{ ok: boolean; detalle: string } | null> {
+  const llave = llaveLucid();
+  if (!llave) return null;
+  const r = await fetch(`${LUCIDVOICE}/validate`, { headers: { authorization: llave }, signal: AbortSignal.timeout(8_000) }).catch(() => null);
+  if (!r) return { ok: false, detalle: "LucidVoice no respondió." };
+  const d = (await r.json().catch(() => ({}))) as { valid?: boolean; credits?: number };
+  if (!r.ok || !d.valid) return { ok: false, detalle: r.status === 401 ? "LucidVoice dice que la llave no es válida." : `LucidVoice respondió ${r.status}.` };
+  return { ok: true, detalle: `Quedan ${Number(d.credits ?? 0).toLocaleString("es-CO")} créditos (1 por carácter con LucidPro).` };
+}
+
 /** Tiempo de cada palabra de un audio (Whisper de OpenAI), para que la pizarra escriba justo cuando se dice. */
 export async function tiempos(audio: ArrayBuffer, cliente?: Pick<OpenAI, "audio">) {
   if (audio.byteLength < 1000 || audio.byteLength > 8_000_000) throw new ErrorAcademia("El audio debe pesar menos de 8 MB.");

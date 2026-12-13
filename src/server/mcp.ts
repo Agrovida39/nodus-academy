@@ -10,6 +10,7 @@ import { innovapay, type Pasarela } from "./innovapay.ts";
 import type { LlaveVista } from "./llaves.ts";
 import { ErrorAcademia, videoBunny } from "./reglas.ts";
 import { revisarConexiones } from "./conexiones.ts";
+import { vocesLucid, vozLucid } from "./fabrica.ts";
 import { GENERAL, HERRAMIENTAS_ESTUDIO, usarEstudio } from "./estudio.ts";
 import { fabricaGitHub } from "./fabrica.ts";
 
@@ -81,7 +82,9 @@ export const HERRAMIENTAS: Herramienta[] = [
   { name: "bunny_borrar_video", title: "Borrar un video de Bunny", description: "Borra un video de la biblioteca. Solo si ningún curso lo usa.", inputSchema: obj({ guid: { type: "string" } }, ["guid"]), annotations: borra },
   { name: "reproductor", title: "Enlace del reproductor", description: "El enlace firmado del reproductor de Bunny para un video (el mismo que recibe un estudiante con acceso), para comprobar que se ve.", inputSchema: obj({ guid: { type: "string" }, minutos: { type: "integer", minimum: 1, maximum: 240 } }, ["guid"]), annotations: lectura },
   { name: "pagos", title: "Recargas por PSE", description: "Las últimas recargas de wallet con su estado (correos enmascarados).", inputSchema: obj({ limite: { type: "integer", minimum: 1, maximum: 100 } }), annotations: lectura },
-  { name: "conexiones", title: "Conexiones de la fábrica de cursos", description: "Estado de OpenAI, ElevenLabs, Magnific, APIMart, Bunny y la fábrica de video (GitHub Actions), y el consumo de IA del mes. Nunca muestra llaves.", inputSchema: obj(), annotations: lectura },
+  { name: "conexiones", title: "Conexiones de la fábrica de cursos", description: "Estado de OpenAI, ElevenLabs, LucidVoice, Magnific, APIMart, Bunny y la fábrica de video (GitHub Actions), y el consumo de IA del mes. Nunca muestra llaves.", inputSchema: obj(), annotations: lectura },
+  { name: "voces_lucid", title: "Voces de LucidVoice", description: "Las voces de tu cuenta de LucidVoice (propias, clonadas e importadas) con su id y su muestra.", inputSchema: obj({ buscar: { type: "string" } }), annotations: lectura },
+  { name: "probar_voz_lucid", title: "Probar una voz de LucidVoice", description: "Hace un audio corto de prueba (hasta 400 caracteres) con una voz de LucidVoice y devuelve el enlace del mp3. Gasta 1 crédito de LucidVoice por carácter (≈ US$0,03 por 400).", inputSchema: obj({ voz: { type: "string", description: "apiVoiceId (lucidbot-…)" }, texto: { type: "string" } }, ["voz", "texto"]), annotations: cambia },
   // Estudio de cursos: las mismas herramientas que usa Nodus IA en el panel.
   ...HERRAMIENTAS_ESTUDIO.map((h) => ({
     name: h.name,
@@ -234,6 +237,13 @@ export async function usar(db: Firestore, nombre: string, a: Record<string, unkn
       return revisarCobro(db, texto(a.referencia), s.pasarela);
     case "conexiones":
       return revisarConexiones(db);
+    case "voces_lucid":
+      return vocesLucid(a.buscar);
+    case "probar_voz_lucid": {
+      const t = texto(a.texto);
+      if (t.length > 400) throw new ErrorAcademia("La prueba es de hasta 400 caracteres.");
+      return vozLucid(t, a.voz);
+    }
     default:
       if (HERRAMIENTAS_ESTUDIO.some((h) => h.name === nombre)) return usarEstudio(db, nombre, a, GENERAL, fabricaGitHub());
       throw new ErrorAcademia(`No hay una herramienta llamada «${nombre}».`, null, 404);

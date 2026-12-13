@@ -24,7 +24,7 @@ const HISTORIAL = 40;
 const EXTRA = [
   { name: "cursos", description: "Los cursos de la academia (publicados y borradores), con lo que les falta para publicarse.", parameters: { type: "object", properties: {}, additionalProperties: false } },
   { name: "curso", description: "Detalle de un curso de la academia: temario y video de cada clase.", parameters: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false } },
-  { name: "conexiones", description: "Estado de los servicios: OpenAI, ElevenLabs, Magnific, APIMart, Bunny y la fábrica de video.", parameters: { type: "object", properties: {}, additionalProperties: false } },
+  { name: "conexiones", description: "Estado de los servicios: OpenAI, ElevenLabs, LucidVoice, Magnific, APIMart, Bunny y la fábrica de video.", parameters: { type: "object", properties: {}, additionalProperties: false } },
 ];
 export const HERRAMIENTAS_IA: ChatCompletionFunctionTool[] = [...HERRAMIENTAS_ESTUDIO, ...EXTRA].map((h) => ({ type: "function", function: { name: h.name, description: h.description, parameters: h.parameters } }));
 const CONFIRMAR = new Set(HERRAMIENTAS_ESTUDIO.filter((h) => h.confirmar).map((h) => h.name));

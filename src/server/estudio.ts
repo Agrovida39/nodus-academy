@@ -160,10 +160,19 @@ export function limpiarGuion(v: unknown): { escenas: Escena[]; avisos: string[];
 export const CREDITOS_POR_CARACTER = 0.21;
 export const estimarVoz = (caracteres: number) => Math.ceil((caracteres + 90) * CREDITOS_POR_CARACTER);
 
+/** Lo que cuesta la voz de una clase con el proveedor elegido (para mostrarlo antes de gastar). */
+export function costoVoz(voz: Voz, caracteres: number): string {
+  if (voz.proveedor === "elevenlabs") return `${caracteres.toLocaleString("es-CO")} caracteres de tu plan de ElevenLabs`;
+  // LucidVoice: 1 crédito por carácter con LucidPro (0,6 con LucidFlash); el pack de 100.000 créditos vale US$8.
+  if (voz.proveedor === "lucidvoice") return `${caracteres.toLocaleString("es-CO")} créditos de LucidVoice (≈ US$${((caracteres * 8) / 100_000).toFixed(2)})`;
+  return `${estimarVoz(caracteres)} créditos de Magnific (estimado)`;
+}
+
 // ─────────────────────────────── Proyectos ───────────────────────────────
 
 const ref = (db: Firestore, id: string) => db.collection(PROYECTOS).doc(id);
-export type Voz = { proveedor: "magnific" | "elevenlabs"; id: string; nombre: string };
+export const PROVEEDORES_VOZ = ["magnific", "elevenlabs", "lucidvoice"] as const;
+export type Voz = { proveedor: (typeof PROVEEDORES_VOZ)[number]; id: string; nombre: string };
 export const VOZ_ALEJO: Voz = { proveedor: "magnific", id: "76", nombre: "Alejo Vargas" };
 
 export async function asegurarGeneral(db: Firestore) {
@@ -228,7 +237,7 @@ export async function guardarGuion(db: Firestore, proyecto: string, claseId: unk
   const g = limpiarGuion(escenas);
   await ref(db, proyecto).collection("clases").doc(id).set({ escenas: g.escenas, avisos: g.avisos, caracteres: g.caracteres, estado: "guion", actualizadoMs: Date.now() }, { merge: true });
   await tocar(db, proyecto);
-  return { clase: id, escenas: g.escenas.length, avisos: g.avisos, minutos: Number((g.caracteres / 15 / 60).toFixed(1)), costoVoz: `${estimarVoz(g.caracteres)} créditos de Magnific (estimado)` };
+  return { clase: id, escenas: g.escenas.length, avisos: g.avisos, minutos: Number((g.caracteres / 15 / 60).toFixed(1)), costoVoz: costoVoz(p.voz, g.caracteres) };
 }
 
 export async function leerGuion(db: Firestore, proyecto: string, claseId: unknown) {
@@ -304,7 +313,7 @@ export const HERRAMIENTAS_ESTUDIO: HerramientaEstudio[] = [
     parameters: obj({ ...PROYECTO, clase: { type: "string" }, escenas: { type: "array", items: { type: "object", description: "{ id, tipo, voz, ...campos del tipo }" } } }, ["clase", "escenas"]),
   },
   { name: "aprobar_guion", description: "Marca el guion de una clase como aprobado para armar el video. Lo confirma la persona en pantalla.", parameters: obj({ ...PROYECTO, clase: { type: "string" } }, ["clase"]), confirmar: true },
-  { name: "elegir_voz", description: "La voz del narrador de todo el curso. Por defecto, Alejo Vargas (Magnific 76).", parameters: obj({ ...PROYECTO, proveedor: { type: "string", enum: ["magnific", "elevenlabs"] }, id: { type: "string" }, nombre: { type: "string" } }, ["proveedor", "id", "nombre"]) },
+  { name: "elegir_voz", description: "La voz del narrador de todo el curso. Por defecto, Alejo Vargas (Magnific 76). En ElevenLabs el id es el voice_id; en LucidVoice, el apiVoiceId (lucidbot-…).", parameters: obj({ ...PROYECTO, proveedor: { type: "string", enum: [...PROVEEDORES_VOZ] }, id: { type: "string" }, nombre: { type: "string" } }, ["proveedor", "id", "nombre"]) },
   { name: "crear_curso_borrador", description: "Crea o actualiza en la academia el curso de este proyecto, en borrador, con el temario del pensum. Nunca lo publica.", parameters: obj({ ...PROYECTO, precio: { type: "integer", description: "Precio en pesos colombianos (se redondea a miles; 0 = gratis)." }, resumen: { type: "string" } }) },
   { name: "armar_clase", description: "Manda a la fábrica de video una clase con el guion aprobado: voz, pizarra, clips y subida a Bunny. Gasta créditos: la persona lo confirma en pantalla.", parameters: obj({ ...PROYECTO, clase: { type: "string" } }, ["clase"]), confirmar: true },
 ];
@@ -315,7 +324,8 @@ export async function presupuesto(db: Firestore, nombre: string, a: Record<strin
   const g = await leerGuion(db, p, a.clase);
   const caracteres = (g.escenas as Escena[]).reduce((n, e) => n + String(e.voz).length, 0);
   if (nombre === "aprobar_guion") return { resumen: `Aprobar el guion de la clase ${g.clase} (${(g.escenas as unknown[]).length} escenas${g.avisos.length ? `, ${g.avisos.length} avisos sin resolver` : ""}).`, costo: "Gratis" };
-  return { resumen: `Armar el video de la clase ${g.clase}: voz, pizarra y subida a Bunny.`, costo: `${estimarVoz(caracteres)} créditos de Magnific por la voz (estimado) + clips de stock que use (150 c/u)` };
+  const { voz } = await verProyecto(db, p);
+  return { resumen: `Armar el video de la clase ${g.clase} con la voz de ${voz.nombre}: voz, pizarra y subida a Bunny.`, costo: `${costoVoz(voz, caracteres)} por la voz + clips de stock que use` };
 }
 
 export type Fabrica = { armar: (proyecto: string, clase: string) => Promise<{ ok: true; detalle: string }> };
@@ -347,7 +357,8 @@ export async function usarEstudio(db: Firestore, nombre: string, a: Record<strin
       return { ok: true, clase: g.clase, estado: "aprobado" };
     }
     case "elegir_voz": {
-      const prov = a.proveedor === "elevenlabs" ? "elevenlabs" : "magnific";
+      const prov = PROVEEDORES_VOZ.find((x) => x === a.proveedor) ?? "magnific";
+      if (!texto(a.id, 60)) throw new ErrorAcademia("Falta el id de la voz.");
       await tocar(db, p, { voz: { proveedor: prov, id: texto(a.id, 60), nombre: texto(a.nombre, 80) } });
       return { ok: true };
     }

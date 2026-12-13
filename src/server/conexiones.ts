@@ -2,7 +2,7 @@
 // base) y aquí solo se dice si están y si responden: nunca se muestra una llave.
 import type { Firestore } from "firebase-admin/firestore";
 import { bunnyConectado, videosBunny } from "./bunny.ts";
-import { revisarFabrica } from "./fabrica.ts";
+import { revisarFabrica, revisarLucid } from "./fabrica.ts";
 import { llaveOpenAI } from "./ia.ts";
 
 export type Conexion = { id: string; nombre: string; para: string; variable: string; estado: "ok" | "falta" | "error"; detalle: string };
@@ -38,6 +38,13 @@ async function elevenlabs(): Promise<Conexion> {
 const presente = (id: string, nombre: string, para: string, variable: string): Conexion =>
   process.env[variable] ? { id, nombre, para, variable, estado: "ok", detalle: "Llave puesta (se prueba al usarla)." } : { id, nombre, para, variable, estado: "falta", detalle: `Falta ${variable} en Netlify.` };
 
+async function lucidvoice(): Promise<Conexion> {
+  const base = { id: "lucidvoice", nombre: "LucidVoice", para: "Voces colombianas y tu voz clonada (Lucid Bot)", variable: "LUCIDVOICE_API_KEY" };
+  const r = await revisarLucid();
+  if (!r) return { ...base, estado: "falta", detalle: "Falta LUCIDVOICE_API_KEY en Netlify." };
+  return { ...base, estado: r.ok ? "ok" : "error", detalle: r.detalle };
+}
+
 async function bunnyStream(): Promise<Conexion> {
   const base = { id: "bunny", nombre: "Bunny Stream", para: "Guardar y servir los videos de las clases", variable: "BUNNY_LIBRARY_ID + BUNNY_API_KEY" };
   if (!bunnyConectado()) return { ...base, estado: "falta", detalle: "Faltan BUNNY_LIBRARY_ID y BUNNY_API_KEY." };
@@ -57,6 +64,7 @@ export async function revisarConexiones(db: Firestore) {
     Promise.all([
       openai(),
       elevenlabs(),
+      lucidvoice(),
       presente("magnific", "Magnific", "Voz de Alejo (id 76), imágenes y música", "MAGNIFIC_API_KEY"),
       presente("apimart", "APIMart", "Imágenes y clips con IA (Kling y otros)", "APIMART_API_KEY"),
       bunnyStream(),

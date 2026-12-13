@@ -1,5 +1,5 @@
 import { base } from "@/server/base.ts";
-import { claseParaFabrica, estadoVoz, exigirFabrica, pedirVoz, resultadoFabrica, subidaFabrica, vozElevenLabs } from "@/server/fabrica.ts";
+import { claseParaFabrica, estadoVoz, exigirFabrica, pedirVoz, resultadoFabrica, subidaFabrica, vozElevenLabs, vozLucid } from "@/server/fabrica.ts";
 import { cuerpo, responder } from "@/server/http.ts";
 import { ErrorAcademia } from "@/server/reglas.ts";
 
@@ -17,6 +17,8 @@ export const POST = (req: Request) =>
         return claseParaFabrica(base(), b.proyecto, b.clase);
       case "voz":
         return pedirVoz(b.texto, b.voz);
+      case "voz_lucid":
+        return vozLucid(b.texto, b.voz);
       case "voz_elevenlabs":
         return vozElevenLabs(b.texto, b.voz, b.antes, b.despues);
       case "estado_voz":
