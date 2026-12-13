@@ -9,10 +9,10 @@ const MAX_ACTIVAS = 10;
 const huella = (llave: string) => createHash("sha256").update(llave).digest("hex");
 const texto = (v: unknown) => (typeof v === "string" ? v : "");
 
-export type LlaveVista = { id: string; nombre: string; final: string; creadaMs: number; usadaMs: number | null; revocadaMs: number | null };
+export type LlaveVista = { id: string; nombre: string; final: string; creadaMs: number; usadaMs: number | null; revocadaMs: number | null; cliente?: string };
 
 function aVista(id: string, d: Record<string, unknown>): LlaveVista {
-  return { id, nombre: texto(d.nombre), final: texto(d.final), creadaMs: Number(d.creadaMs) || 0, usadaMs: Number(d.usadaMs) || null, revocadaMs: Number(d.revocadaMs) || null };
+  return { id, nombre: texto(d.nombre), final: texto(d.final), creadaMs: Number(d.creadaMs) || 0, usadaMs: Number(d.usadaMs) || null, revocadaMs: Number(d.revocadaMs) || null, ...(d.cliente ? { cliente: texto(d.cliente) } : {}) };
 }
 
 export async function listarLlaves(db: Firestore): Promise<LlaveVista[]> {
@@ -21,13 +21,14 @@ export async function listarLlaves(db: Firestore): Promise<LlaveVista[]> {
 }
 
 /** Crea una llave nueva. La llave completa solo sale en esta respuesta. */
-export async function crearLlave(db: Firestore, nombre: unknown, quien: string): Promise<{ llave: string } & LlaveVista> {
+/** `extra.cliente`: la app de Claude que la recibió al iniciar sesión (OAuth). */
+export async function crearLlave(db: Firestore, nombre: unknown, quien: string, extra: { cliente?: string } = {}): Promise<{ llave: string } & LlaveVista> {
   const n = texto(nombre).trim().slice(0, 60) || "Claude";
   const activas = (await listarLlaves(db)).filter((l) => !l.revocadaMs).length;
   if (activas >= MAX_ACTIVAS) throw new ErrorAcademia(`Ya hay ${MAX_ACTIVAS} llaves activas. Revoca una antes de crear otra.`);
   const llave = `nds_${randomBytes(32).toString("base64url")}`;
   const id = huella(llave);
-  const datos = { nombre: n, final: llave.slice(-4), creadaMs: Date.now(), creadaPor: quien, usadaMs: null, revocadaMs: null };
+  const datos = { nombre: n, final: llave.slice(-4), creadaMs: Date.now(), creadaPor: quien, usadaMs: null, revocadaMs: null, ...(extra.cliente ? { cliente: extra.cliente } : {}) };
   await db.collection(COLECCION).doc(id).create(datos);
   return { llave, ...aVista(id, datos) };
 }

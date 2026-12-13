@@ -140,9 +140,12 @@ Desde Claude Code en un computador:
 claude mcp add --transport http nodus https://nodus-academy.netlify.app/api/mcp --header "X-Nodus-Key: <la llave>"
 ```
 
-En la app de Claude (Configuración → Conectores → Agregar conector personalizado), que no deja poner cabeceras, la
-llave va en la dirección: `https://nodus-academy.netlify.app/api/mcp/<la llave>`. Esa dirección es secreta como la
-llave: si se filtra, revoca la llave en el súper admin.
+En la app de Claude (Configuración → Conectores → Agregar conector personalizado) la URL es
+`https://nodus-academy.netlify.app/api/mcp`, sin llave: al oprimir «Conectar» se abre la página
+`/academia/conectar`, el súper admin entra con su cuenta y oprime «Permitir» (OAuth 2.1 con PKCE; la app de Claude se
+registra sola). Nodus le entrega una llave que aparece en la pestaña **Claude** como «App de Claude · …» y se revoca
+allí; volver a conectar la misma app revoca la anterior. También sirve la forma vieja, con la llave en la dirección
+(`/api/mcp/<la llave>`), que es secreta como la llave.
 
 ### Nodus IA y la fábrica de cursos
 
