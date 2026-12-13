@@ -5,6 +5,7 @@
 // «Nodus IA» responde preguntas sobre esos mismos datos.
 import Image from "next/image";
 import { useEffect, useState } from "react";
+import { BotonGoogle, Separador } from "../google";
 import { CURSOS, leccionesCurso, pesos, precioCurso } from "@/lib/academia";
 import { esSuperAdmin, guardarBorradores, leerBorradores } from "@/lib/academia-demo";
 import { ingresar, leerSesion, salir } from "@/lib/innova";
@@ -97,6 +98,12 @@ function Acceso({ entrar }: { entrar: (email: string) => void }) {
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const campo = "w-full rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-base text-white outline-none placeholder:text-white/40 focus:border-cian";
+  // Solo pasa el dueño: a cualquier otro usuario se le cierra la sesión que acaba de abrir.
+  const revisar = async (correo: string) => {
+    if (await esSuperAdmin(correo)) return entrar(correo);
+    salir();
+    setError("Este usuario no tiene permiso de súper admin.");
+  };
   return (
     <main className="mx-auto max-w-md px-4 pb-24 pt-10">
       <section className="rounded-3xl border border-white/10 bg-noche-800 p-6">
@@ -107,19 +114,18 @@ function Acceso({ entrar }: { entrar: (email: string) => void }) {
             <p className="text-sm text-white/70">Solo para el dueño de la academia</p>
           </div>
         </div>
+        <div className="mt-5">
+          <BotonGoogle entrar={(s) => revisar(s.email)} fallo={setError} bloqueado={ocupado} />
+          <Separador />
+        </div>
         <form
-          className="mt-5 grid gap-3"
+          className="grid gap-3"
           onSubmit={async (ev) => {
             ev.preventDefault();
             setOcupado(true);
             setError(null);
             try {
-              const s = await ingresar(email, clave);
-              if (await esSuperAdmin(s.email)) entrar(s.email);
-              else {
-                salir();
-                setError("Este usuario no tiene permiso de súper admin.");
-              }
+              await revisar((await ingresar(email, clave)).email);
             } catch (e) {
               setError(e instanceof Error ? e.message : "No pudimos ingresar.");
             } finally {
@@ -144,7 +150,7 @@ function Acceso({ entrar }: { entrar: (email: string) => void }) {
             {ocupado ? "Entrando…" : "Entrar"}
           </button>
         </form>
-        <p className="mt-4 text-xs text-white/55">Es el mismo correo y contraseña con los que entras a INNOVA.</p>
+        <p className="mt-4 text-xs text-white/55">Es el mismo usuario con el que entras a INNOVA: con Google o con correo y contraseña.</p>
       </section>
     </main>
   );

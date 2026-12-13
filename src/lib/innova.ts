@@ -64,6 +64,54 @@ export async function ingresar(email: string, clave: string): Promise<Sesion> {
   return s;
 }
 
+// Proyecto de usuarios de INNOVA donde se abre la ventana de Google (dato público, igual que la llave web).
+const DOMINIO_INGRESO = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ?? "gen-lang-client-0937081077.firebaseapp.com";
+
+const ERRORES_GOOGLE: Record<string, string> = {
+  "auth/unauthorized-domain": "Falta autorizar este sitio para entrar con Google. Mientras tanto entra con correo y contraseña.",
+  "auth/popup-blocked": "El navegador bloqueó la ventana de Google. Permite las ventanas emergentes e intenta de nuevo.",
+  "auth/popup-closed-by-user": "Cerraste la ventana de Google antes de terminar.",
+  "auth/cancelled-popup-request": "Cerraste la ventana de Google antes de terminar.",
+  "auth/user-disabled": "Este usuario está desactivado. Escríbenos para revisarlo.",
+  "auth/network-request-failed": "No hay conexión con Google. Revisa tu internet e intenta de nuevo.",
+};
+
+async function cargarGoogle() {
+  const [{ getApp, getApps, initializeApp }, auth] = await Promise.all([import("firebase/app"), import("firebase/auth")]);
+  const app = getApps().length ? getApp() : initializeApp({ apiKey: LLAVE_WEB, authDomain: DOMINIO_INGRESO });
+  // La sesión la guarda este sitio (igual que con contraseña): Firebase solo se usa para la ventana de Google.
+  let a;
+  try {
+    a = auth.initializeAuth(app, { persistence: auth.inMemoryPersistence, popupRedirectResolver: auth.browserPopupRedirectResolver });
+  } catch {
+    a = auth.getAuth(app);
+  }
+  a.languageCode = "es";
+  const proveedor = new auth.GoogleAuthProvider();
+  proveedor.setCustomParameters({ prompt: "select_account" });
+  return { a, proveedor, abrir: auth.signInWithPopup };
+}
+let google: ReturnType<typeof cargarGoogle> | null = null;
+/** Deja lista la ventana de Google antes del clic, para que el navegador no la bloquee. */
+export const prepararGoogle = () => (google ??= cargarGoogle().catch((e) => ((google = null), Promise.reject(e))));
+
+/** Ingreso con la cuenta de Google: el mismo usuario de INNOVA, sin contraseña. */
+export async function ingresarConGoogle(): Promise<Sesion> {
+  try {
+    const { a, proveedor, abrir } = await prepararGoogle();
+    const { user } = await abrir(a, proveedor);
+    const t = await user.getIdTokenResult();
+    if (!user.email) throw new ErrorApi("Tu cuenta de Google no compartió el correo. Entra con correo y contraseña.", 0);
+    const s: Sesion = { email: user.email, idToken: t.token, refreshToken: user.refreshToken, vence: new Date(t.expirationTime).getTime() };
+    guardar(s);
+    return s;
+  } catch (e) {
+    if (e instanceof ErrorApi) throw e;
+    const codigo = String((e as { code?: string } | null)?.code ?? "");
+    throw new ErrorApi(ERRORES_GOOGLE[codigo] ?? "No pudimos entrar con Google. Intenta de nuevo o entra con correo y contraseña.", 0, { codigo });
+  }
+}
+
 /** Token vigente (se renueva solo cuando le falta menos de un minuto). null = hay que volver a ingresar. */
 async function token(): Promise<string | null> {
   const s = leerSesion();

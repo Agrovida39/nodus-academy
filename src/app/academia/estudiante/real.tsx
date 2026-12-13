@@ -5,6 +5,7 @@
 // decide ningún precio ni se guarda dinero.
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { BotonGoogle, Separador } from "../google";
 import { duracion, pesos } from "@/lib/academia";
 import { api, ErrorApi, ingresar, leerSesion, salir, SITIO_INNOVA, type Aula, type Catalogo, type CobroCreado, type CursoReal, type EstadoPago, type Leccion, type MiCurso, type WalletReal } from "@/lib/innova";
 
@@ -315,8 +316,12 @@ function Ingreso({ academia, entrar }: { academia: string; entrar: (email: strin
           <p className="text-sm text-white/70">{academia} · tu wallet y tus cursos</p>
         </div>
       </div>
+      <div className="mt-5">
+        <BotonGoogle entrar={(s) => entrar(s.email)} fallo={setError} bloqueado={ocupado} />
+        <Separador />
+      </div>
       <form
-        className="mt-5 grid gap-3"
+        className="grid gap-3"
         onSubmit={async (ev) => {
           ev.preventDefault();
           setOcupado(true);
