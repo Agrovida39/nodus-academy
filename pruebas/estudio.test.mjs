@@ -1,0 +1,172 @@
+// Estudio de cursos y Nodus IA: proyectos, pensum, guiones con el molde, curso en borrador, confirmaciones de las
+// herramientas que cuestan y la conversación guardada. OpenAI y la fábrica se simulan. Se corre con `npm test`.
+import assert from "node:assert/strict";
+import { before, test } from "node:test";
+import { base } from "../src/server/base.ts";
+import { crearProyecto, estimarVoz, GENERAL, limpiarGuion, limpiarPensum, listarProyectos, usarEstudio, verProyecto } from "../src/server/estudio.ts";
+import { leerMensajes, prepararTurno, resolverHerramienta, vuelta } from "../src/server/ia.ts";
+import { atender, HERRAMIENTAS } from "../src/server/mcp.ts";
+
+assert.ok(process.env.FIRESTORE_EMULATOR_HOST, "estas pruebas solo corren contra el emulador");
+const db = base();
+
+const PENSUM = {
+  modulos: [
+    { titulo: "Bienvenida", clases: [{ id: "0-0", titulo: "Qué vas a lograr", minutos: 3 }] },
+    { titulo: "La fórmula", clases: [{ id: "1-1", titulo: "Rol y tarea" }, { id: "1-2", titulo: "Contexto y formato" }] },
+  ],
+};
+const GUION = [
+  { id: "portada", tipo: "portada", voz: "Hola, esta es la clase uno.", titulo: "Rol y tarea", subtitulo: "Clase 1.1", icono: "ia" },
+  { tipo: "objetivo", voz: "Al terminar vas a poder escribir un buen prompt.", texto: "Escribir un buen prompt", cuando: "Al terminar" },
+  { tipo: "flujo", voz: "Primero el rol, luego la tarea y al final el formato.", titulo: "La fórmula", pasos: [{ texto: "Rol", cuando: "Primero el rol" }, { texto: "Tarea", cuando: "luego la tarea" }, { texto: "Formato", cuando: "el formato" }] },
+  { tipo: "comparar", voz: "Mira la diferencia entre antes y después.", titulo: "Antes y después", antes: { texto: "Hazme un post", cuando: "antes" }, despues: [{ texto: "Eres…", parte: "Rol", cuando: "después" }] },
+  { tipo: "resumen", voz: "En resumen: rol, tarea y formato.", titulo: "Resumen", puntos: [{ texto: "Rol", cuando: "rol" }] },
+  { tipo: "cierre", voz: "Tu turno: escribe tu primer prompt.", titulo: "Tu turno", texto: "Escribe tu primer prompt", siguiente: "Siguiente clase: contexto" },
+];
+
+before(async () => {
+  for (const col of ["proyectos_ia", "cursos", "consumo_ia", "llaves_claude", "auditoria_claude"]) await db.recursiveDelete(db.collection(col));
+});
+
+test("pensum: valida módulos, ids únicos y títulos", () => {
+  assert.equal(limpiarPensum(PENSUM).modulos[1].clases[0].minutos, 5, "sin minutos queda en 5");
+  assert.throws(() => limpiarPensum({ modulos: [] }), /1 a 10 módulos/);
+  assert.throws(() => limpiarPensum({ modulos: [{ titulo: "A", clases: [{ id: "1", titulo: "x" }, { id: "1", titulo: "y" }] }] }), /repetido/);
+  assert.throws(() => limpiarPensum({ modulos: [{ titulo: "A", clases: [{ id: "1", titulo: "x" }] }, { titulo: "A", clases: [{ id: "2", titulo: "y" }] }] }), /dos módulos/);
+  assert.throws(() => limpiarPensum({ modulos: [{ titulo: "A", clases: [{ id: "Hola Mundo", titulo: "x" }] }] }), /id corto/);
+});
+
+test("guion: el molde completo no deja avisos; lo que falta y las frases que la voz no dice sí", () => {
+  const ok = limpiarGuion(GUION);
+  assert.deepEqual(ok.avisos, []);
+  assert.equal(ok.escenas[1].id, "objetivo", "sin id toma el tipo");
+  const malo = limpiarGuion([{ tipo: "flujo", voz: "Uno y dos.", pasos: [{ texto: "x", cuando: "tres" }] }]);
+  assert.ok(malo.avisos.some((a) => /empezar con la portada/.test(a)));
+  assert.ok(malo.avisos.some((a) => /objetivo/.test(a)));
+  assert.ok(malo.avisos.some((a) => /ejemplo real/.test(a)));
+  assert.ok(malo.avisos.some((a) => /no dice «tres»/.test(a)));
+  assert.throws(() => limpiarGuion([{ tipo: "video", voz: "x" }]), /tipo que no existe/);
+  assert.throws(() => limpiarGuion([{ tipo: "portada", voz: "" }]), /le falta la voz/);
+  assert.ok(estimarVoz(1000) > 200 && estimarVoz(1000) < 250);
+});
+
+test("proyecto: pensum, guion, aprobación, curso en borrador y fábrica", async () => {
+  const { id } = await crearProyecto(db, "Prompts para tu negocio", "Para emprendedores, tono cercano.");
+  assert.equal((await verProyecto(db, id)).voz.nombre, "Alejo Vargas", "la voz por defecto es Alejo");
+  await assert.rejects(usarEstudio(db, "guardar_guion", { clase: "1-1", escenas: GUION }, id), /no está en el pensum/);
+  await usarEstudio(db, "guardar_pensum", PENSUM, id);
+  const g = await usarEstudio(db, "guardar_guion", { clase: "1-1", escenas: GUION }, id);
+  assert.equal(g.escenas, 6);
+  assert.deepEqual(g.avisos, []);
+  await assert.rejects(usarEstudio(db, "armar_clase", { clase: "1-1" }, id), /Primero aprueba/);
+  await usarEstudio(db, "aprobar_guion", { clase: "1-1" }, id);
+  await assert.rejects(usarEstudio(db, "armar_clase", { clase: "1-1" }, id), /fábrica de video todavía no está conectada/);
+
+  const curso = await usarEstudio(db, "crear_curso_borrador", { precio: 149_500 }, id);
+  const c = (await db.collection("cursos").doc(curso.cursoId).get()).data();
+  assert.equal(c.estado, "borrador");
+  assert.equal(c.precio, 150_000, "el precio se redondea a miles");
+  assert.deepEqual(c.lecciones.map((l) => l.id), ["0-0", "1-1", "1-2"]);
+  assert.equal(c.lecciones[0].gratis, true, "la bienvenida es gratis");
+  // Un video puesto a mano en el editor no se pierde al actualizar el borrador desde el pensum.
+  await db.collection("cursos").doc(curso.cursoId).collection("privado").doc("videos").set({ videos: { "1-2": "https://youtu.be/abc" } });
+  const otra = await usarEstudio(db, "crear_curso_borrador", {}, id);
+  assert.equal(otra.cursoId, curso.cursoId, "es el mismo curso");
+  assert.equal((await db.collection("cursos").doc(curso.cursoId).collection("privado").doc("videos").get()).data().videos["1-2"], "https://youtu.be/abc");
+
+  const ordenes = [];
+  const r = await usarEstudio(db, "armar_clase", { clase: "1-1" }, id, { armar: async (p, cl) => (ordenes.push([p, cl]), { ok: true, detalle: "ok" }) });
+  assert.equal(r.ok, true);
+  assert.deepEqual(ordenes, [[id, "1-1"]]);
+  const v = await verProyecto(db, id);
+  assert.equal(v.clases.find((x) => x.id === "1-1").estado, "en_fabrica");
+  await assert.rejects(usarEstudio(db, "guardar_guion", { clase: "1-1", escenas: GUION }, id), /armando en la fábrica/);
+  assert.ok((await listarProyectos(db)).some((x) => x.id === GENERAL), "siempre existe el proyecto general");
+});
+
+/** OpenAI simulado: devuelve las vueltas en orden, cada una como un flujo de partes. */
+function openaiFalso(vueltas) {
+  const pedidos = [];
+  return {
+    pedidos,
+    chat: {
+      completions: {
+        create: async (cuerpo) => {
+          pedidos.push(cuerpo);
+          const v = vueltas.shift();
+          return (async function* () {
+            if (v.texto) for (const p of v.texto.match(/.{1,5}/g)) yield { model: "gpt-prueba", choices: [{ delta: { content: p } }] };
+            for (const [i, c] of (v.llamadas ?? []).entries()) {
+              yield { model: "gpt-prueba", choices: [{ delta: { tool_calls: [{ index: i, id: c.id, function: { name: c.nombre, arguments: "" } }] } }] };
+              yield { model: "gpt-prueba", choices: [{ delta: { tool_calls: [{ index: i, function: { arguments: JSON.stringify(c.args) } }] } }] };
+            }
+            yield { model: "gpt-prueba", choices: [], usage: { prompt_tokens: 100, completion_tokens: 20 } };
+          })();
+        },
+      },
+    },
+  };
+}
+
+test("Nodus IA: la conversación se guarda, las herramientas que cuestan esperan el sí y se anota el consumo", async () => {
+  const { id } = await crearProyecto(db, "Curso de IA", "");
+  await usarEstudio(db, "guardar_pensum", PENSUM, id);
+  await usarEstudio(db, "guardar_guion", { clase: "1-1", escenas: GUION }, id);
+  const quien = { uid: "admin", nombre: "Equipo" };
+  const ia = openaiFalso([
+    { texto: "Listo, guardo la memoria y apruebo el guion.", llamadas: [{ id: "c1", nombre: "guardar_contexto", args: { contexto: "Para emprendedores." } }, { id: "c2", nombre: "aprobar_guion", args: { clase: "1-1" } }] },
+    { texto: "Hecho." },
+  ]);
+  const eventos = [];
+  await vuelta(db, id, await prepararTurno(db, id, "Aprueba la clase 1-1", []), quien, (e) => eventos.push(e), undefined, ia);
+  assert.match(ia.pedidos[0].messages[0].content, /Molde fijo de Nodus Academy/);
+  assert.match(ia.pedidos[0].messages[0].content, /\[1-1\] Rol y tarea · guion/, "el modelo ve el pensum con el estado de cada clase");
+  const done = eventos.find((e) => e.t === "done");
+  assert.deepEqual(done.mensaje.llamadas.map((c) => [c.function.name, c.confirmar]), [["guardar_contexto", false], ["aprobar_guion", true]]);
+
+  // No se puede seguir sin responder las herramientas.
+  await assert.rejects(prepararTurno(db, id, "", []), /Falta responder/);
+  assert.equal((await resolverHerramienta(db, id, "c1")).ok, true);
+  const tarjeta = await resolverHerramienta(db, id, "c2");
+  assert.equal(tarjeta.estado, "confirmar");
+  assert.match(tarjeta.resumen, /Aprobar el guion de la clase 1-1/);
+  assert.equal((await verProyecto(db, id)).clases.find((c) => c.id === "1-1").estado, "guion", "sin el sí no se aprueba");
+  assert.equal((await resolverHerramienta(db, id, "c2", "si")).ok, true);
+  assert.equal((await verProyecto(db, id)).clases.find((c) => c.id === "1-1").estado, "aprobado");
+  await assert.rejects(resolverHerramienta(db, id, "c2", "si"), /ya se resolvió/);
+  assert.equal((await verProyecto(db, id)).contexto, "Para emprendedores.");
+
+  await vuelta(db, id, await prepararTurno(db, id, "", []), quien, () => undefined, undefined, ia);
+  const h = await leerMensajes(db, id);
+  assert.deepEqual(h.map((m) => m.rol), ["user", "assistant", "tool", "tool", "assistant"]);
+  assert.equal(h.at(-1).texto, "Hecho.");
+  const consumo = (await db.collection("consumo_ia").doc(new Date().toISOString().slice(0, 7)).get()).data();
+  assert.equal(consumo.vueltas, 2);
+  assert.equal(consumo.entrada, 200);
+});
+
+test("Nodus IA: si la persona sigue escribiendo, la tarjeta pendiente se cierra sin hacerse", async () => {
+  const { id } = await crearProyecto(db, "Otro curso", "");
+  await usarEstudio(db, "guardar_pensum", PENSUM, id);
+  await usarEstudio(db, "guardar_guion", { clase: "1-1", escenas: GUION }, id);
+  const ia = openaiFalso([{ llamadas: [{ id: "x1", nombre: "aprobar_guion", args: { clase: "1-1" } }] }, { texto: "Ok." }]);
+  await vuelta(db, id, await prepararTurno(db, id, "Apruébala", []), { uid: "a", nombre: "" }, () => undefined, undefined, ia);
+  const conv = await prepararTurno(db, id, "Mejor no, cambia el título", []);
+  assert.equal(conv.at(-1).content, "Mejor no, cambia el título");
+  assert.ok(conv.some((m) => m.role === "tool" && /sin confirmarlo/.test(m.content)));
+  assert.equal((await verProyecto(db, id)).clases.find((c) => c.id === "1-1").estado, "guion");
+  assert.equal((await resolverHerramienta(db, id, "x1", "no").catch((e) => e.message)), "Esa acción ya se resolvió o no existe.");
+});
+
+test("MCP: el conector de Claude tiene las mismas herramientas del estudio", async () => {
+  for (const n of ["proyectos", "crear_proyecto", "guardar_pensum", "guardar_guion", "armar_clase", "conexiones"]) assert.ok(HERRAMIENTAS.some((h) => h.name === n), n);
+  assert.match(HERRAMIENTAS.find((h) => h.name === "armar_clase").description, /Confírmalo con la persona/);
+  const quien = { id: "llave-prueba", nombre: "Pruebas" };
+  const r = await atender(db, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "crear_proyecto", arguments: { titulo: "Desde Claude", contexto: "x" } } }, quien);
+  const { id } = JSON.parse(r.result.content[0].text);
+  const v = await atender(db, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "ver_proyecto", arguments: { proyecto: id } } }, quien);
+  const d = JSON.parse(v.result.content[0].text);
+  assert.equal(d.titulo, "Desde Claude");
+  assert.match(d.molde, /6 escenas/);
+});

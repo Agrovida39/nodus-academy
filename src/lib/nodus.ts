@@ -191,6 +191,36 @@ export async function api<T>(ruta: string, o: { cuerpo?: unknown; publico?: bool
   return d as T;
 }
 
+/**
+ * Llamada que responde por partes (NDJSON, una línea por evento), como el chat de Nodus IA. Si el servidor responde con
+ * un error JSON normal, se lanza igual que en `api`.
+ */
+export async function apiFlujo<E>(ruta: string, cuerpo: unknown, alEvento: (e: E) => void, senal?: AbortSignal): Promise<void> {
+  const t = await token();
+  if (!t) throw new ErrorApi("Tu sesión terminó. Ingresa de nuevo.", 401);
+  const res = await fetch(`/api/${ruta}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${t}` }, body: JSON.stringify(cuerpo), cache: "no-store", signal: senal }).catch((e) => {
+    if (senal?.aborted) throw e;
+    return null;
+  });
+  if (!res?.ok || !res.body || !(res.headers.get("content-type") ?? "").includes("ndjson")) {
+    const d = ((await res?.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+    if (res?.status === 401) guardar(null);
+    throw new ErrorApi(typeof d.error === "string" ? d.error : "No pudimos conectar con la academia. Intenta de nuevo en un momento.", res?.status ?? 0, d);
+  }
+  const lector = res.body.getReader();
+  const dec = new TextDecoder();
+  let resto = "";
+  for (;;) {
+    const { value, done } = await lector.read();
+    if (done) break;
+    resto += dec.decode(value, { stream: true });
+    const lineas = resto.split("\n");
+    resto = lineas.pop() ?? "";
+    for (const l of lineas) if (l.trim()) alEvento(JSON.parse(l) as E);
+  }
+  if (resto.trim()) alEvento(JSON.parse(resto) as E);
+}
+
 export type ModuloReal = { name: string; lessons: number; minutes: number; price: number | null };
 export type CursoReal = { id: string; title: string; summary: string; category: string; price: number; hours: number | null; photo: string | null; lessons: number; minutes: number; modules: ModuloReal[] };
 export type Catalogo = { company: { id: string; name: string; slug: string }; wallet: { enabled: boolean; entry: number; minTopup: number; amounts: number[] }; courses: CursoReal[] };

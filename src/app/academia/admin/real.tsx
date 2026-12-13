@@ -8,6 +8,8 @@ import { useCallback, useEffect, useState } from "react";
 import { pesos, RUTAS } from "@/lib/academia";
 import { api, ErrorApi } from "@/lib/nodus";
 import { LlavesClaude } from "./claude";
+import { Conexiones } from "./conexiones";
+import { NodusIA } from "./estudio";
 import { CampoVideo } from "./video";
 
 type Cobro = { ref: string; email: string; valor: number; estado: string; creadoMs: number };
@@ -27,7 +29,7 @@ type VideoForm = { id: string; titulo: string; minutos: string; gratis: boolean;
 type ModuloForm = { clave: string; nombre: string; precio: string; videos: VideoForm[] };
 type Form = { id: string | null; titulo: string; resumen: string; grupo: string; precio: string; portada: string; aliado: string; parte: string; modulos: ModuloForm[] };
 
-const TABS = ["Resumen", "Cursos", "Pagos", "Claude"] as const;
+const TABS = ["Resumen", "Nodus IA", "Cursos", "Pagos", "Conexiones", "Claude"] as const;
 type Tab = (typeof TABS)[number];
 const ESTADO_COBRO: Record<string, { texto: string; color: string }> = {
   pagado: { texto: "Aprobado", color: "border-emerald-300/50 text-emerald-200" },
@@ -220,6 +222,8 @@ export default function PanelAdminReal({ admin, cerrar }: { admin: string; cerra
       )}
 
       {tab === "Claude" && <LlavesClaude />}
+      {tab === "Nodus IA" && <NodusIA />}
+      {tab === "Conexiones" && <Conexiones />}
 
       {tab === "Cursos" && form && (
         <Editor

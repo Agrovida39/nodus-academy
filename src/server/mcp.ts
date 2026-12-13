@@ -9,6 +9,9 @@ import { SITIO } from "./http.ts";
 import { innovapay, type Pasarela } from "./innovapay.ts";
 import type { LlaveVista } from "./llaves.ts";
 import { ErrorAcademia, videoBunny } from "./reglas.ts";
+import { revisarConexiones } from "./conexiones.ts";
+import { GENERAL, HERRAMIENTAS_ESTUDIO, usarEstudio } from "./estudio.ts";
+import { fabricaGitHub } from "./fabrica.ts";
 
 export const VERSION_MCP = "2025-06-18";
 
@@ -78,6 +81,15 @@ export const HERRAMIENTAS: Herramienta[] = [
   { name: "bunny_borrar_video", title: "Borrar un video de Bunny", description: "Borra un video de la biblioteca. Solo si ningún curso lo usa.", inputSchema: obj({ guid: { type: "string" } }, ["guid"]), annotations: borra },
   { name: "reproductor", title: "Enlace del reproductor", description: "El enlace firmado del reproductor de Bunny para un video (el mismo que recibe un estudiante con acceso), para comprobar que se ve.", inputSchema: obj({ guid: { type: "string" }, minutos: { type: "integer", minimum: 1, maximum: 240 } }, ["guid"]), annotations: lectura },
   { name: "pagos", title: "Recargas por PSE", description: "Las últimas recargas de wallet con su estado (correos enmascarados).", inputSchema: obj({ limite: { type: "integer", minimum: 1, maximum: 100 } }), annotations: lectura },
+  { name: "conexiones", title: "Conexiones de la fábrica de cursos", description: "Estado de OpenAI, ElevenLabs, Magnific, APIMart, Bunny y la fábrica de video (GitHub Actions), y el consumo de IA del mes. Nunca muestra llaves.", inputSchema: obj(), annotations: lectura },
+  // Estudio de cursos: las mismas herramientas que usa Nodus IA en el panel.
+  ...HERRAMIENTAS_ESTUDIO.map((h) => ({
+    name: h.name,
+    title: h.description.split(/[.:]/)[0].slice(0, 60),
+    description: `[Estudio de cursos] ${h.description}${h.confirmar ? " Confírmalo con la persona antes de llamarla." : ""}${h.parameters.properties.proyecto ? " Sin «proyecto» se usa el proyecto «general»." : ""}`,
+    inputSchema: h.parameters,
+    annotations: ["proyectos", "ver_proyecto", "ver_guion"].includes(h.name) ? lectura : cambia,
+  })),
   { name: "revisar_cobro", title: "Revisar una recarga con InnovaPay", description: "Le pregunta a InnovaPay por una recarga y, si el banco ya la aprobó, acredita el saldo (lo mismo que hace el aviso de InnovaPay).", inputSchema: obj({ referencia: { type: "string", description: "nd-… de la recarga." } }, ["referencia"]), annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
 ];
 
@@ -220,7 +232,10 @@ export async function usar(db: Firestore, nombre: string, a: Record<string, unkn
       return pagos(db, entero(a.limite, 20, 1, 100));
     case "revisar_cobro":
       return revisarCobro(db, texto(a.referencia), s.pasarela);
+    case "conexiones":
+      return revisarConexiones(db);
     default:
+      if (HERRAMIENTAS_ESTUDIO.some((h) => h.name === nombre)) return usarEstudio(db, nombre, a, GENERAL, fabricaGitHub());
       throw new ErrorAcademia(`No hay una herramienta llamada «${nombre}».`, null, 404);
   }
 }
@@ -232,7 +247,7 @@ const responder = (id: Rpc["id"], result: unknown) => ({ jsonrpc: "2.0", id: id 
 export const fallo = (id: Rpc["id"], code: number, message: string) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
 
 const INSTRUCCIONES =
-  "Conector de Nodus Academy (academia de cursos; base de datos propia en Firebase, videos en Bunny Stream y pagos por PSE con InnovaPay). Empieza con «estado». Los cursos se venden completos a un solo precio; los módulos solo ordenan los videos. Un curso nuevo queda en borrador: publícalo con «cambiar_estado» solo después de confirmarlo con la persona. Para probar videos sin navegador usa «bunny_traer_video» con un enlace https público y espera a que «bunny_videos» lo muestre listo. Los correos salen enmascarados. Nunca inventes cifras.";
+  "Conector de Nodus Academy (academia de cursos; base de datos propia en Firebase, videos en Bunny Stream y pagos por PSE con InnovaPay). Empieza con «estado». Los cursos se venden completos a un solo precio; los módulos solo ordenan los videos. Un curso nuevo queda en borrador: publícalo con «cambiar_estado» solo después de confirmarlo con la persona. Para probar videos sin navegador usa «bunny_traer_video» con un enlace https público y espera a que «bunny_videos» lo muestre listo. Los correos salen enmascarados. Nunca inventes cifras. Estudio de cursos (las mismas herramientas de Nodus IA en el panel): cada curso nuevo es un proyecto con memoria (proyectos, crear_proyecto, guardar_contexto), pensum (guardar_pensum) y un guion por clase en el molde fijo (guardar_guion; lee «ver_proyecto» para ver el molde y el estado). aprobar_guion y armar_clase se hacen solo después de confirmarlo con la persona; armar_clase gasta créditos.";
 
 export async function atender(db: Firestore, m: Rpc, quien: LlaveVista, s: Servicios = SERVICIOS) {
   if (m.method === "initialize") return responder(m.id, { protocolVersion: m.params?.protocolVersion || VERSION_MCP, capabilities: { tools: {} }, serverInfo: { name: "nodus-academy", version: "1.0.0" }, instructions: INSTRUCCIONES });

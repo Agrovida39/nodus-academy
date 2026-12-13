@@ -144,4 +144,23 @@ En la app de Claude (Configuración → Conectores → Agregar conector personal
 llave va en la dirección: `https://nodus-academy.netlify.app/api/mcp/<la llave>`. Esa dirección es secreta como la
 llave: si se filtra, revoca la llave en el súper admin.
 
+### Nodus IA y la fábrica de cursos
+
+En el súper admin, la pestaña **Nodus IA** es el chat para crear cursos completos (OpenAI, la misma llave de INNOVA).
+Cada curso es un proyecto (`proyectos_ia`) con su memoria, su pensum, el guion de cada clase en el molde fijo
+(portada, objetivo, pizarra, ejemplo real, resumen y «Tu turno») y la conversación guardada. Aprobar un guion y mandar
+una clase a la fábrica salen como tarjeta con el costo y solo se hacen con «Sí, hazlo». El curso se crea en borrador;
+publicarlo sigue siendo un paso de la persona. Las mismas herramientas están en el conector de Claude.
+
+La pestaña **Conexiones** dice qué servicio está listo (sin mostrar llaves). Variables en Netlify:
+
+| Variable | Para qué |
+| --- | --- |
+| `OPENAI_API_KEY` | Cerebro de Nodus IA (la misma de INNOVA). Secreta. |
+| `OPENAI_MODEL_NODUS` | Opcional. Modelo del chat (por defecto `gpt-5.6-sol`; si no está, `OPENAI_MODEL` o `gpt-5.5`). |
+| `ELEVENLABS_API_KEY` | Voces y sincronía de palabras. Secreta. |
+| `MAGNIFIC_API_KEY` | Voz de Alejo (id 76), imágenes y música. Secreta. |
+| `APIMART_API_KEY` | Imágenes y clips con IA. Secreta. |
+| `GITHUB_TOKEN_FABRICA` | Token de GitHub (permiso Actions: escritura en este repositorio) para mandar clases a la fábrica de video. Secreto. |
+
 Pruebas: `npm test` (corre las reglas y la base contra el emulador de Firestore).
