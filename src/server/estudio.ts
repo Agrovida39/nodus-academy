@@ -174,10 +174,26 @@ const ref = (db: Firestore, id: string) => db.collection(PROYECTOS).doc(id);
 export const PROVEEDORES_VOZ = ["magnific", "elevenlabs", "lucidvoice"] as const;
 export type Voz = { proveedor: (typeof PROVEEDORES_VOZ)[number]; id: string; nombre: string };
 export const VOZ_ALEJO: Voz = { proveedor: "magnific", id: "76", nombre: "Alejo Vargas" };
+/** LucidVoice es la primera opción. Mientras no haya una voz elegida, la fábrica no arranca. */
+export const VOZ_SIN_ELEGIR: Voz = { proveedor: "lucidvoice", id: "", nombre: "Tu voz de LucidVoice (falta elegirla)" };
+const AJUSTE_VOZ = (db: Firestore) => db.collection("estudio_ajustes").doc("voz");
+
+/** La voz de todo proyecto que no eligió una propia. */
+export async function vozPredeterminada(db: Firestore): Promise<Voz> {
+  const v = (await AJUSTE_VOZ(db).get()).data()?.voz as Voz | undefined;
+  return v?.id ? v : VOZ_SIN_ELEGIR;
+}
+
+// Alejo (Magnific 76) era la voz de fábrica de los primeros proyectos, pero Magnific no tiene llave de API:
+// esos proyectos pasan a la voz predeterminada.
+const vozPropia = (v: unknown) => {
+  const x = v as Voz | undefined;
+  return x?.id && !(x.proveedor === VOZ_ALEJO.proveedor && x.id === VOZ_ALEJO.id) ? x : null;
+};
 
 export async function asegurarGeneral(db: Firestore) {
   const r = ref(db, GENERAL);
-  if (!(await r.get()).exists) await r.set({ titulo: "General", contexto: "", pensum: null, cursoId: null, voz: VOZ_ALEJO, creadoMs: Date.now(), actualizadoMs: Date.now() });
+  if (!(await r.get()).exists) await r.set({ titulo: "General", contexto: "", pensum: null, cursoId: null, voz: null, creadoMs: Date.now(), actualizadoMs: Date.now() });
 }
 
 export async function listarProyectos(db: Firestore) {
@@ -195,7 +211,7 @@ export async function crearProyecto(db: Firestore, titulo: unknown, contexto: un
   if (!t) throw new ErrorAcademia("El proyecto necesita un título.");
   const ahora = Date.now();
   const r = db.collection(PROYECTOS).doc();
-  await r.set({ titulo: t, contexto: texto(contexto, 8000), pensum: null, cursoId: null, voz: VOZ_ALEJO, creadoMs: ahora, actualizadoMs: ahora });
+  await r.set({ titulo: t, contexto: texto(contexto, 8000), pensum: null, cursoId: null, voz: null, creadoMs: ahora, actualizadoMs: ahora });
   return { id: r.id, titulo: t };
 }
 
@@ -210,7 +226,7 @@ export async function verProyecto(db: Firestore, id: string) {
     id,
     titulo: texto(x.titulo),
     contexto: texto(x.contexto, 8000),
-    voz: (x.voz ?? VOZ_ALEJO) as Voz,
+    voz: vozPropia(x.voz) ?? (await vozPredeterminada(db)),
     cursoId: x.cursoId ?? null,
     pensum,
     clases: (pensum?.modulos ?? []).flatMap((m) =>
@@ -313,7 +329,7 @@ export const HERRAMIENTAS_ESTUDIO: HerramientaEstudio[] = [
     parameters: obj({ ...PROYECTO, clase: { type: "string" }, escenas: { type: "array", items: { type: "object", description: "{ id, tipo, voz, ...campos del tipo }" } } }, ["clase", "escenas"]),
   },
   { name: "aprobar_guion", description: "Marca el guion de una clase como aprobado para armar el video. Lo confirma la persona en pantalla.", parameters: obj({ ...PROYECTO, clase: { type: "string" } }, ["clase"]), confirmar: true },
-  { name: "elegir_voz", description: "La voz del narrador de todo el curso. Por defecto, Alejo Vargas (Magnific 76). En ElevenLabs el id es el voice_id; en LucidVoice, el apiVoiceId (lucidbot-…).", parameters: obj({ ...PROYECTO, proveedor: { type: "string", enum: [...PROVEEDORES_VOZ] }, id: { type: "string" }, nombre: { type: "string" } }, ["proveedor", "id", "nombre"]) },
+  { name: "elegir_voz", description: "La voz del narrador de todo el curso. La primera opción es LucidVoice (id = apiVoiceId, lucidbot-…); ElevenLabs (id = voice_id) es el respaldo. Con «para_todos» queda como la voz de todos los proyectos que no tengan una propia.", parameters: obj({ ...PROYECTO, proveedor: { type: "string", enum: [...PROVEEDORES_VOZ] }, id: { type: "string" }, nombre: { type: "string" }, para_todos: { type: "boolean" } }, ["proveedor", "id", "nombre"]) },
   { name: "crear_curso_borrador", description: "Crea o actualiza en la academia el curso de este proyecto, en borrador, con el temario del pensum. Nunca lo publica.", parameters: obj({ ...PROYECTO, precio: { type: "integer", description: "Precio en pesos colombianos (se redondea a miles; 0 = gratis)." }, resumen: { type: "string" } }) },
   { name: "armar_clase", description: "Manda a la fábrica de video una clase con el guion aprobado: voz, pizarra, clips y subida a Bunny. Gasta créditos: la persona lo confirma en pantalla.", parameters: obj({ ...PROYECTO, clase: { type: "string" } }, ["clase"]), confirmar: true },
 ];
@@ -357,10 +373,15 @@ export async function usarEstudio(db: Firestore, nombre: string, a: Record<strin
       return { ok: true, clase: g.clase, estado: "aprobado" };
     }
     case "elegir_voz": {
-      const prov = PROVEEDORES_VOZ.find((x) => x === a.proveedor) ?? "magnific";
+      const prov = PROVEEDORES_VOZ.find((x) => x === a.proveedor) ?? "lucidvoice";
       if (!texto(a.id, 60)) throw new ErrorAcademia("Falta el id de la voz.");
-      await tocar(db, p, { voz: { proveedor: prov, id: texto(a.id, 60), nombre: texto(a.nombre, 80) } });
-      return { ok: true };
+      const voz: Voz = { proveedor: prov, id: texto(a.id, 60), nombre: texto(a.nombre, 80) || texto(a.id, 60) };
+      if (a.para_todos === true) {
+        await AJUSTE_VOZ(db).set({ voz, actualizadoMs: Date.now() });
+        return { ok: true, voz, para: "todos los proyectos sin voz propia" };
+      }
+      await tocar(db, p, { voz });
+      return { ok: true, voz };
     }
     case "crear_curso_borrador":
       return cursoDesdePensum(db, p, a.precio, a.resumen);
@@ -370,6 +391,7 @@ export async function usarEstudio(db: Firestore, nombre: string, a: Record<strin
       const colgada = g.estado === "en_fabrica" && Date.now() - g.enviadoMs > 40 * 60_000;
       if (g.estado === "en_fabrica" && !colgada) throw new ErrorAcademia("Esa clase ya se está armando en la fábrica: espera a que termine.");
       if (!["aprobado", "error", "listo"].includes(String(g.estado)) && !colgada) throw new ErrorAcademia("Primero aprueba el guion de esa clase.");
+      if (!(await verProyecto(db, p)).voz.id) throw new ErrorAcademia("Falta la voz del narrador: clónala o elígela en LucidVoice y guárdala con elegir_voz.");
       if (!fabrica) throw new ErrorAcademia("La fábrica de video todavía no está conectada (falta GITHUB_TOKEN_FABRICA en Netlify).");
       const r = await fabrica.armar(p, g.clase);
       await ref(db, p).collection("clases").doc(g.clase).set({ estado: "en_fabrica", enviadoMs: Date.now(), detalle: null }, { merge: true });

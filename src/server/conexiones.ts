@@ -65,7 +65,7 @@ export async function revisarConexiones(db: Firestore) {
       openai(),
       elevenlabs(),
       lucidvoice(),
-      presente("magnific", "Magnific", "Voz de Alejo (id 76), imágenes y música", "MAGNIFIC_API_KEY"),
+      presente("magnific", "Magnific", "Imágenes y música (la voz va por LucidVoice)", "MAGNIFIC_API_KEY"),
       presente("apimart", "APIMart", "Imágenes y clips con IA (Kling y otros)", "APIMART_API_KEY"),
       bunnyStream(),
       fabrica(),

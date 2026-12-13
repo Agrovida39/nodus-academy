@@ -56,7 +56,8 @@ test("guion: el molde completo no deja avisos; lo que falta y las frases que la 
 
 test("proyecto: pensum, guion, aprobación, curso en borrador y fábrica", async () => {
   const { id } = await crearProyecto(db, "Prompts para tu negocio", "Para emprendedores, tono cercano.");
-  assert.equal((await verProyecto(db, id)).voz.nombre, "Alejo Vargas", "la voz por defecto es Alejo");
+  assert.equal((await verProyecto(db, id)).voz.proveedor, "lucidvoice", "LucidVoice es la primera opción");
+  assert.equal((await verProyecto(db, id)).voz.id, "", "sin voz elegida todavía");
   await assert.rejects(usarEstudio(db, "guardar_guion", { clase: "1-1", escenas: GUION }, id), /no está en el pensum/);
   await usarEstudio(db, "guardar_pensum", PENSUM, id);
   const g = await usarEstudio(db, "guardar_guion", { clase: "1-1", escenas: GUION }, id);
@@ -64,6 +65,12 @@ test("proyecto: pensum, guion, aprobación, curso en borrador y fábrica", async
   assert.deepEqual(g.avisos, []);
   await assert.rejects(usarEstudio(db, "armar_clase", { clase: "1-1" }, id), /Primero aprueba/);
   await usarEstudio(db, "aprobar_guion", { clase: "1-1" }, id);
+  await assert.rejects(usarEstudio(db, "armar_clase", { clase: "1-1" }, id), /Falta la voz del narrador/, "sin voz no gasta nada");
+  // Un proyecto viejo con Alejo (Magnific, sin llave) pasa a la voz predeterminada.
+  await db.collection("proyectos_ia").doc(id).update({ voz: { proveedor: "magnific", id: "76", nombre: "Alejo Vargas" } });
+  assert.equal((await verProyecto(db, id)).voz.proveedor, "lucidvoice");
+  await usarEstudio(db, "elegir_voz", { proveedor: "lucidvoice", id: "lucidbot-prueba", nombre: "Mi voz" }, id);
+  assert.equal((await verProyecto(db, id)).voz.id, "lucidbot-prueba");
   await assert.rejects(usarEstudio(db, "armar_clase", { clase: "1-1" }, id), /fábrica de video todavía no está conectada/);
 
   const curso = await usarEstudio(db, "crear_curso_borrador", { precio: 149_500 }, id);
@@ -172,4 +179,11 @@ test("MCP: el conector de Claude tiene las mismas herramientas del estudio", asy
   const d = JSON.parse(v.result.content[0].text);
   assert.equal(d.titulo, "Desde Claude");
   assert.match(d.molde, /6 escenas/);
+});
+
+test("la voz de todos: elegir_voz con para_todos", async () => {
+  const { id } = await crearProyecto(db, "Voz común", "");
+  await usarEstudio(db, "elegir_voz", { proveedor: "lucidvoice", id: "lucidbot-mia", nombre: "Mi voz", para_todos: true }, id);
+  assert.equal((await verProyecto(db, id)).voz.id, "lucidbot-mia", "el proyecto sin voz propia toma la de todos");
+  await db.collection("estudio_ajustes").doc("voz").delete();
 });

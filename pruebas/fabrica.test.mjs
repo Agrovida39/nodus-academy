@@ -49,6 +49,7 @@ test("de la orden al video: guion para la fábrica, resultado en la clase y en e
   await usarEstudio(db, "guardar_guion", { clase: "1-1", escenas: GUION }, id);
   await assert.rejects(claseParaFabrica(db, id, "1-1"), /primero se aprueba/, "un guion sin aprobar no sale");
   await usarEstudio(db, "aprobar_guion", { clase: "1-1" }, id);
+  await usarEstudio(db, "elegir_voz", { proveedor: "elevenlabs", id: "voz-prueba", nombre: "Respaldo" }, id);
   const { cursoId } = await usarEstudio(db, "crear_curso_borrador", { precio: 90_000 }, id);
   const fabrica = { armar: async () => ({ ok: true, detalle: "ok" }) };
   await usarEstudio(db, "armar_clase", { clase: "1-1" }, id, fabrica);
@@ -57,7 +58,7 @@ test("de la orden al video: guion para la fábrica, resultado en la clase y en e
   const c = await claseParaFabrica(db, id, "1-1");
   assert.equal(c.curso, "Fábrica");
   assert.equal(c.titulo, "Rol");
-  assert.equal(c.voz.id, "76");
+  assert.deepEqual([c.voz.proveedor, c.voz.id], ["elevenlabs", "voz-prueba"]);
   assert.equal(c.escenas.length, 2);
 
   await resultadoFabrica(db, { proyecto: id, clase: "1-1", estado: "error", detalle: "Magnific falló" });
