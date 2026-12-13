@@ -140,4 +140,8 @@ Desde Claude Code en un computador:
 claude mcp add --transport http nodus https://nodus-academy.netlify.app/api/mcp --header "X-Nodus-Key: <la llave>"
 ```
 
+En la app de Claude (Configuración → Conectores → Agregar conector personalizado), que no deja poner cabeceras, la
+llave va en la dirección: `https://nodus-academy.netlify.app/api/mcp/<la llave>`. Esa dirección es secreta como la
+llave: si se filtra, revoca la llave en el súper admin.
+
 Pruebas: `npm test` (corre las reglas y la base contra el emulador de Firestore).

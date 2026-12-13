@@ -48,6 +48,9 @@ test("llaves: se ven una sola vez, solo se guarda la huella y se pueden revocar"
   assert.equal(llaveDe(peticion({ authorization: `Bearer ${nueva.llave}` })), nueva.llave);
   assert.equal(llaveDe(peticion({ authorization: "Bearer eyJhbGciOi.token.firebase" })), null, "un ingreso de Firebase no es una llave");
   assert.equal(llaveDe(peticion({})), null);
+  const enRuta = (ruta) => new Request(`https://nodus.test${ruta}`, { method: "POST" });
+  assert.equal(llaveDe(enRuta(`/api/mcp/${nueva.llave}`)), nueva.llave, "la app de Claude manda la llave en la dirección");
+  assert.equal(llaveDe(enRuta("/api/mcp/otra-cosa")), null);
 
   quien = await comprobarLlave(db, nueva.llave);
   assert.equal(quien?.nombre, "Pruebas en vivo");

@@ -46,7 +46,9 @@ export async function revocarLlave(db: Firestore, id: unknown): Promise<{ ok: tr
 export function llaveDe(req: Request): string | null {
   const directa = (req.headers.get("x-nodus-key") ?? "").trim();
   const bearer = /^Bearer (nds_[\w-]+)$/.exec(req.headers.get("authorization") ?? "")?.[1] ?? "";
-  const llave = directa || bearer;
+  // Para la app de Claude (conector personalizado), que no deja poner cabeceras: /api/mcp/<llave>.
+  const enRuta = /\/api\/mcp\/(nds_[\w-]+)\/?$/.exec(new URL(req.url).pathname)?.[1] ?? "";
+  const llave = directa || bearer || enRuta;
   return /^nds_[\w-]{20,100}$/.test(llave) ? llave : null;
 }
 
