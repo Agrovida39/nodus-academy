@@ -110,7 +110,11 @@ export async function enviarEnlaceClave(email: string): Promise<void> {
 }
 
 // Dominio del proyecto de Nodus donde se abre la ventana de Google (dato público, igual que la llave web).
-const DOMINIO_INGRESO = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ?? "project-658171035605.firebaseapp.com";
+// En los sitios autorizados en Google Cloud (…/__/auth/handler) la ventana de Google se sirve desde el mismo dominio
+// (netlify.toml la trae de firebaseapp.com): así el iPhone no la bloquea. En cualquier otro, la de Firebase.
+const MISMO_DOMINIO = ["nodus-academy.netlify.app"];
+const dominioIngreso = () =>
+  typeof window !== "undefined" && MISMO_DOMINIO.includes(window.location.hostname) ? window.location.hostname : (process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ?? "project-658171035605.firebaseapp.com");
 
 const ERRORES_GOOGLE: Record<string, string> = {
   "auth/unauthorized-domain": "Falta autorizar este sitio para entrar con Google. Mientras tanto entra con correo y contraseña.",
@@ -123,7 +127,7 @@ const ERRORES_GOOGLE: Record<string, string> = {
 
 async function cargarGoogle() {
   const [{ getApp, getApps, initializeApp }, auth] = await Promise.all([import("firebase/app"), import("firebase/auth")]);
-  const app = getApps().length ? getApp() : initializeApp({ apiKey: LLAVE_WEB, authDomain: DOMINIO_INGRESO });
+  const app = getApps().length ? getApp() : initializeApp({ apiKey: LLAVE_WEB, authDomain: dominioIngreso() });
   // La sesión la guarda este sitio (igual que con contraseña): Firebase solo se usa para la ventana de Google.
   let a;
   try {
