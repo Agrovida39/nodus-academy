@@ -1,6 +1,6 @@
 // Llaves del conector de Claude (MCP). El súper admin crea una llave en su panel, se ve una sola vez y aquí solo se
 // guarda su huella (SHA-256): con la base de datos no se puede reconstruir. Se revocan desde el mismo panel.
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Firestore } from "firebase-admin/firestore";
 import { ErrorAcademia } from "./reglas.ts";
 
@@ -9,7 +9,7 @@ const MAX_ACTIVAS = 10;
 const huella = (llave: string) => createHash("sha256").update(llave).digest("hex");
 const texto = (v: unknown) => (typeof v === "string" ? v : "");
 
-export type LlaveVista = { id: string; nombre: string; final: string; creadaMs: number; usadaMs: number | null; revocadaMs: number | null; cliente?: string };
+export type LlaveVista = { id: string; nombre: string; final: string; creadaMs: number; usadaMs: number | null; revocadaMs: number | null; cliente?: string; soloLectura?: boolean };
 
 function aVista(id: string, d: Record<string, unknown>): LlaveVista {
   return { id, nombre: texto(d.nombre), final: texto(d.final), creadaMs: Number(d.creadaMs) || 0, usadaMs: Number(d.usadaMs) || null, revocadaMs: Number(d.revocadaMs) || null, ...(d.cliente ? { cliente: texto(d.cliente) } : {}) };
@@ -63,4 +63,19 @@ export async function comprobarLlave(db: Firestore, llave: string | null): Promi
   const ahora = Date.now();
   if (!d.usadaMs || ahora - Number(d.usadaMs) > 60_000) await ref.update({ usadaMs: ahora }).catch(() => undefined);
   return aVista(s.id, d);
+}
+
+/**
+ * Llave de Celeste (el panel personal del dueño): vive solo en la variable de entorno CLAUDE_CELESTE_KEY de Netlify,
+ * llega en `Authorization: Bearer …` y es de SOLO LECTURA (ver HERRAMIENTAS_CELESTE en mcp.ts). Nunca se guarda en la
+ * base ni se muestra. Sin la variable (o si es muy corta) no entra nadie por aquí.
+ */
+export function llaveCeleste(req: Request, esperada: string | undefined = process.env.CLAUDE_CELESTE_KEY): LlaveVista | null {
+  const secreta = (esperada ?? "").trim();
+  if (secreta.length < 24) return null;
+  const dada = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.get("authorization") ?? "")?.[1] ?? "";
+  const a = createHash("sha256").update(dada).digest();
+  const b = createHash("sha256").update(secreta).digest();
+  if (!dada || !timingSafeEqual(a, b)) return null;
+  return { id: "celeste-solo-lectura", nombre: "Celeste (solo lectura)", final: "", creadaMs: 0, usadaMs: null, revocadaMs: null, soloLectura: true };
 }

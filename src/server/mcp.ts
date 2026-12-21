@@ -93,8 +93,18 @@ export const HERRAMIENTAS: Herramienta[] = [
     inputSchema: h.parameters,
     annotations: ["proyectos", "ver_proyecto", "ver_guion", "ver_nota", "aprendizaje"].includes(h.name) ? lectura : cambia,
   })),
+  { name: "negocio", title: "Negocio en cifras", description: "Solo cifras, sin datos personales: ventas (número, total, parte de aliados y por curso), recargas por PSE (pagadas, total y en proceso), saldo en wallets, estudiantes (número) y matrículas.", inputSchema: obj(), annotations: lectura },
   { name: "revisar_cobro", title: "Revisar una recarga con InnovaPay", description: "Le pregunta a InnovaPay por una recarga y, si el banco ya la aprobó, acredita el saldo (lo mismo que hace el aviso de InnovaPay).", inputSchema: obj({ referencia: { type: "string", description: "nd-… de la recarga." } }, ["referencia"]), annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
 ];
+
+/**
+ * Lo único que puede usar la llave de Celeste (CLAUDE_CELESTE_KEY): herramientas que solo leen y no devuelven correos,
+ * nombres ni teléfonos de estudiantes. Todo lo demás (escribir, publicar, borrar, cobrar, gastar créditos y también las
+ * lecturas con datos de personas, como «pagos» o «resumen») responde «No autorizado».
+ */
+export const HERRAMIENTAS_CELESTE = ["estado", "cursos", "curso", "negocio"] as const;
+export const puedeUsar = (quien: LlaveVista, nombre: string) => !quien.soloLectura || (HERRAMIENTAS_CELESTE as readonly string[]).includes(nombre);
+export const NO_AUTORIZADO = "No autorizado: la llave de Celeste es de solo lectura y no puede usar esta herramienta.";
 
 /** «ana.perez@gmail.com» → «an***@gmail.com». */
 export function enmascarar(email: string): string {
@@ -179,6 +189,28 @@ async function pagos(db: Firestore, limite: number) {
   });
 }
 
+/** Ventas, pagos y estudiantes solo en números (para Celeste): nada de correos, nombres ni referencias de cobro. */
+async function negocio(db: Firestore) {
+  const [r, cursos, matriculas, ventas] = await Promise.all([resumenAdmin(db), cursosAdmin(db), db.collection("matriculas").select("uid").get(), db.collection("ventas").select("cursoId", "valor").get()]);
+  const estudiantes = new Set(matriculas.docs.map((d) => texto(d.data().uid)).filter(Boolean));
+  const porCurso = new Map<string, { ventas: number; total: number }>();
+  for (const d of ventas.docs) {
+    const id = texto(d.data().cursoId);
+    const t = porCurso.get(id) ?? { ventas: 0, total: 0 };
+    porCurso.set(id, { ventas: t.ventas + 1, total: t.total + (Number(d.data().valor) || 0) });
+  }
+  const titulo = new Map(cursos.map((c) => [c.id, c.titulo]));
+  return {
+    ventas: { ...r.ventas, porCurso: [...porCurso].map(([id, v]) => ({ curso: titulo.get(id) ?? id, ...v })).sort((a, b) => b.total - a.total) },
+    recargas: r.recargas,
+    saldoEnWallets: r.saldoEnWallets,
+    cuentasConWallet: r.wallets,
+    estudiantes: estudiantes.size,
+    matriculas: r.matriculas,
+    cursos: { total: cursos.length, publicados: cursos.filter((c) => c.estado === "publicado").length, borradores: cursos.filter((c) => c.estado === "borrador").length },
+  };
+}
+
 /** Ejecuta una herramienta. Lanza ErrorAcademia con un mensaje para la persona. */
 export async function usar(db: Firestore, nombre: string, a: Record<string, unknown>, s: Servicios = SERVICIOS): Promise<unknown> {
   switch (nombre) {
@@ -231,6 +263,8 @@ export async function usar(db: Firestore, nombre: string, a: Record<string, unkn
       if (!enlace) throw new ErrorAcademia("Ese video no es de Bunny o falta BUNNY_LIBRARY_ID.");
       return { enlace, firmado: enlace.includes("token=") };
     }
+    case "negocio":
+      return negocio(db);
     case "pagos":
       return pagos(db, entero(a.limite, 20, 1, 100));
     case "revisar_cobro":
@@ -259,10 +293,13 @@ export const fallo = (id: Rpc["id"], code: number, message: string) => ({ jsonrp
 const INSTRUCCIONES =
   "Conector de Nodus Academy (academia de cursos; base de datos propia en Firebase, videos en Bunny Stream y pagos por PSE con InnovaPay). Empieza con «estado». Los cursos se venden completos a un solo precio; los módulos solo ordenan los videos. Un curso nuevo queda en borrador: publícalo con «cambiar_estado» solo después de confirmarlo con la persona. Para probar videos sin navegador usa «bunny_traer_video» con un enlace https público y espera a que «bunny_videos» lo muestre listo. Los correos salen enmascarados. Nunca inventes cifras. Estudio de cursos (las mismas herramientas de Nodus IA en el panel): cada curso nuevo es un proyecto con memoria (proyectos, crear_proyecto, guardar_contexto), pensum (guardar_pensum) y un guion por clase en el molde fijo (guardar_guion; lee «ver_proyecto» para ver el molde y el estado). aprobar_guion y armar_clase se hacen solo después de confirmarlo con la persona; armar_clase gasta créditos.";
 
+const INSTRUCCIONES_CELESTE =
+  "Conector de Nodus Academy para Celeste, de SOLO LECTURA. Herramientas: «estado» (estado general), «cursos» y «curso» (cursos y su estado), «negocio» (ventas, pagos y estudiantes en cifras). No hay datos personales de estudiantes. Cualquier otra herramienta responde «No autorizado». Nunca inventes cifras.";
+
 export async function atender(db: Firestore, m: Rpc, quien: LlaveVista, s: Servicios = SERVICIOS) {
-  if (m.method === "initialize") return responder(m.id, { protocolVersion: m.params?.protocolVersion || VERSION_MCP, capabilities: { tools: {} }, serverInfo: { name: "nodus-academy", version: "1.0.0" }, instructions: INSTRUCCIONES });
+  if (m.method === "initialize") return responder(m.id, { protocolVersion: m.params?.protocolVersion || VERSION_MCP, capabilities: { tools: {} }, serverInfo: { name: "nodus-academy", version: "1.0.0" }, instructions: quien.soloLectura ? INSTRUCCIONES_CELESTE : INSTRUCCIONES });
   if (m.method === "ping") return responder(m.id, {});
-  if (m.method === "tools/list") return responder(m.id, { tools: HERRAMIENTAS });
+  if (m.method === "tools/list") return responder(m.id, { tools: HERRAMIENTAS.filter((h) => puedeUsar(quien, h.name)) });
   if (m.method !== "tools/call") return fallo(m.id, -32601, "Método no disponible.");
   const nombre = String(m.params?.name ?? "");
   const args = m.params?.arguments && typeof m.params.arguments === "object" ? m.params.arguments : {};
@@ -270,6 +307,7 @@ export async function atender(db: Firestore, m: Rpc, quien: LlaveVista, s: Servi
   let ok = true;
   let texto: string;
   try {
+    if (!puedeUsar(quien, nombre)) throw new ErrorAcademia(NO_AUTORIZADO, null, 403);
     if (!HERRAMIENTAS.some((h) => h.name === nombre)) throw new ErrorAcademia(`No hay una herramienta llamada «${nombre}».`, null, 404);
     texto = JSON.stringify(await usar(db, nombre, args, s), null, 1).slice(0, 60_000);
   } catch (e) {

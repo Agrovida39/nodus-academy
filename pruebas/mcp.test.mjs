@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
 import { base } from "../src/server/base.ts";
-import { comprobarLlave, crearLlave, listarLlaves, llaveDe, revocarLlave } from "../src/server/llaves.ts";
-import { atender, enmascarar, HERRAMIENTAS } from "../src/server/mcp.ts";
+import { comprobarLlave, crearLlave, listarLlaves, llaveCeleste, llaveDe, revocarLlave } from "../src/server/llaves.ts";
+import { atender, enmascarar, HERRAMIENTAS, HERRAMIENTAS_CELESTE } from "../src/server/mcp.ts";
 
 assert.ok(process.env.FIRESTORE_EMULATOR_HOST, "estas pruebas solo corren contra el emulador");
 const db = base();
@@ -142,4 +142,63 @@ test("cada llamada queda en la auditoría, sin la llave", async () => {
   assert.equal(x.nombreLlave, "Pruebas en vivo");
   assert.equal(x.llave.length, 12);
   assert.equal(typeof x.ms, "number");
+});
+
+// ───────────── Llave de Celeste (CLAUDE_CELESTE_KEY): solo lectura y solo cifras ─────────────
+const CELESTE = "celeste_prueba_0123456789abcdefghijklmnop";
+const conBearer = (v) => new Request("https://nodus.example/api/mcp", { method: "POST", headers: v === undefined ? {} : { authorization: v } });
+
+test("Celeste: su llave entra por Authorization y solo si coincide con la variable", () => {
+  const celeste = llaveCeleste(conBearer(`Bearer ${CELESTE}`), CELESTE);
+  assert.equal(celeste?.soloLectura, true);
+  assert.equal(llaveCeleste(conBearer(`Bearer ${CELESTE}x`), CELESTE), null);
+  assert.equal(llaveCeleste(conBearer(CELESTE), CELESTE), null, "sin «Bearer» no entra");
+  assert.equal(llaveCeleste(conBearer(undefined), CELESTE), null);
+  assert.equal(llaveCeleste(conBearer("Bearer "), ""), null, "sin la variable no entra nadie");
+  assert.equal(llaveCeleste(conBearer("Bearer corta"), "corta"), null, "una variable muy corta no sirve");
+});
+
+test("Celeste lee estado, cursos, curso y negocio, sin datos personales", async () => {
+  const celeste = llaveCeleste(conBearer(`Bearer ${CELESTE}`), CELESTE);
+  const pedir = async (name, args = {}) => {
+    const r = await atender(db, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name, arguments: args } }, celeste, servicios);
+    return { error: r.result.isError === true, texto: r.result.content[0].text };
+  };
+  const ini = await atender(db, { jsonrpc: "2.0", id: 1, method: "initialize" }, celeste, servicios);
+  assert.match(ini.result.instructions, /SOLO LECTURA/);
+  const lista = await atender(db, { jsonrpc: "2.0", id: 1, method: "tools/list" }, celeste, servicios);
+  assert.deepEqual(lista.result.tools.map((t) => t.name).sort(), [...HERRAMIENTAS_CELESTE].sort());
+  for (const t of lista.result.tools) assert.equal(t.annotations.readOnlyHint, true, t.name);
+
+  const cursoId = "celeste-curso";
+  await db.doc(`cursos/${cursoId}`).set({ titulo: "Curso Celeste", estado: "publicado", precio: 100, modulos: [], lecciones: [] });
+  await db.collection("matriculas").doc(`${cursoId}_ana`).set({ cursoId, uid: "ana", email: "ana.perez@gmail.com", nombre: "Ana Pérez", telefono: "3001234567" });
+  await db.collection("matriculas").doc(`${cursoId}_beto`).set({ cursoId, uid: "beto", email: "beto@x.com" });
+  await db.collection("ventas").add({ uid: "ana", email: "ana.perez@gmail.com", cursoId, titulo: "Curso Celeste", valor: 100_000, parteAliado: 0, creadoMs: Date.now() });
+
+  for (const h of HERRAMIENTAS_CELESTE) {
+    const r = await pedir(h, h === "curso" ? { id: cursoId } : {});
+    assert.equal(r.error, false, `${h}: ${r.texto}`);
+    for (const dato of ["ana.perez", "an***@", "beto@", "Ana Pérez", "3001234567"]) assert.ok(!r.texto.includes(dato), `${h} no muestra «${dato}»`);
+  }
+  const n = JSON.parse((await pedir("negocio")).texto);
+  assert.equal(n.estudiantes, 2);
+  assert.ok(n.ventas.n >= 1 && n.ventas.total >= 100_000);
+  assert.deepEqual(n.ventas.porCurso.find((c) => c.curso === "Curso Celeste"), { curso: "Curso Celeste", ventas: 1, total: 100_000 });
+  assert.equal(typeof n.recargas.total, "number");
+  assert.equal(n.ultimosCobros, undefined);
+});
+
+test("Celeste no puede escribir, publicar, borrar, cobrar ni gastar créditos", async () => {
+  const celeste = llaveCeleste(conBearer(`Bearer ${CELESTE}`), CELESTE);
+  const antes = JSON.stringify((await db.collection("cursos").get()).docs.map((d) => [d.id, d.data()]));
+  const prohibidas = HERRAMIENTAS.map((h) => h.name).filter((n) => !HERRAMIENTAS_CELESTE.includes(n));
+  for (const n of ["guardar_curso", "cambiar_estado", "borrar_curso", "bunny_traer_video", "bunny_preparar_subida", "bunny_borrar_video", "revisar_cobro", "probar_voz_lucid", "armar_clase", "pagos", "resumen"]) assert.ok(prohibidas.includes(n), n);
+  for (const name of [...prohibidas, "no_existe"]) {
+    const r = await atender(db, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name, arguments: { id: "celeste-curso", estado: "borrador", curso: { titulo: "x", precio: 0, modulos: [], lecciones: [] }, guid: G2, referencia: "nd-000000000000000000000001", voz: "v", texto: "hola" } } }, celeste, servicios);
+    assert.equal(r.result.isError, true, name);
+    assert.match(r.result.content[0].text, /^No autorizado/, name);
+  }
+  assert.equal(JSON.stringify((await db.collection("cursos").get()).docs.map((d) => [d.id, d.data()])), antes, "nada cambió en los cursos");
+  assert.equal((await db.doc("cursos/celeste-curso").get()).data().estado, "publicado");
 });

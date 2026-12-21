@@ -147,6 +147,13 @@ registra sola). Nodus le entrega una llave que aparece en la pestaña **Claude**
 allí; volver a conectar la misma app revoca la anterior. También sirve la forma vieja, con la llave en la dirección
 (`/api/mcp/<la llave>`), que es secreta como la llave.
 
+**Celeste (solo lectura).** El panel personal del dueño entra al mismo `POST /api/mcp` con
+`Authorization: Bearer <CLAUDE_CELESTE_KEY>` (variable de entorno de Netlify; nunca va al repositorio ni a la base).
+Con esa llave solo ve y puede usar `estado`, `cursos`, `curso` y `negocio` (ventas, recargas, saldo y estudiantes en
+cifras). No recibe correos, nombres ni teléfonos de estudiantes; cualquier otra herramienta (escribir, publicar, borrar,
+cobrar, gastar créditos, o leer datos de personas como `pagos` o `resumen`) responde «No autorizado». Sin la variable,
+o si mide menos de 24 caracteres, esa entrada queda cerrada.
+
 ### Nodus IA y la fábrica de cursos
 
 En el súper admin, la pestaña **Nodus IA** es el chat para crear cursos completos (OpenAI, la misma llave de INNOVA).
