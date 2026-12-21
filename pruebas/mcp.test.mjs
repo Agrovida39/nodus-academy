@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { before, test } from "node:test";
 import { base } from "../src/server/base.ts";
 import { comprobarLlave, crearLlave, listarLlaves, llaveCeleste, llaveDe, revocarLlave } from "../src/server/llaves.ts";
-import { atender, enmascarar, HERRAMIENTAS, HERRAMIENTAS_CELESTE } from "../src/server/mcp.ts";
+import { atender, enmascarar, HERRAMIENTAS, herramientasDeLectura } from "../src/server/mcp.ts";
 
 assert.ok(process.env.FIRESTORE_EMULATOR_HOST, "estas pruebas solo corren contra el emulador");
 const db = base();
@@ -158,7 +158,14 @@ test("Celeste: su llave entra por Authorization y solo si coincide con la variab
   assert.equal(llaveCeleste(conBearer("Bearer corta"), "corta"), null, "una variable muy corta no sirve");
 });
 
-test("Celeste lee estado, cursos, curso y negocio, sin datos personales", async () => {
+test("cada herramienta dice si lee o cambia; las que cambian o gastan nunca son de lectura", () => {
+  for (const h of HERRAMIENTAS) assert.equal(typeof h.annotations.readOnlyHint, "boolean", h.name);
+  const lectura = herramientasDeLectura();
+  for (const n of ["estado", "resumen", "cursos", "curso", "negocio", "pagos", "bunny_videos", "reproductor", "conexiones", "voces_lucid", "proyectos", "ver_proyecto", "ver_guion", "ver_nota", "aprendizaje"]) assert.ok(lectura.includes(n), `${n} es de lectura`);
+  for (const n of ["guardar_curso", "cambiar_estado", "borrar_curso", "bunny_traer_video", "bunny_preparar_subida", "bunny_borrar_video", "revisar_cobro", "probar_voz_lucid", "crear_proyecto", "guardar_contexto", "guardar_pensum", "guardar_guion", "transcribir_nota", "crear_imagen", "crear_preguntas", "revisar_guion", "aprobar_guion", "elegir_voz", "crear_curso_borrador", "armar_clase"]) assert.ok(!lectura.includes(n), `${n} no es de lectura`);
+});
+
+test("Celeste lee con toda herramienta de lectura, con correos enmascarados", async () => {
   const celeste = llaveCeleste(conBearer(`Bearer ${CELESTE}`), CELESTE);
   const pedir = async (name, args = {}) => {
     const r = await atender(db, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name, arguments: args } }, celeste, servicios);
@@ -167,7 +174,7 @@ test("Celeste lee estado, cursos, curso y negocio, sin datos personales", async 
   const ini = await atender(db, { jsonrpc: "2.0", id: 1, method: "initialize" }, celeste, servicios);
   assert.match(ini.result.instructions, /SOLO LECTURA/);
   const lista = await atender(db, { jsonrpc: "2.0", id: 1, method: "tools/list" }, celeste, servicios);
-  assert.deepEqual(lista.result.tools.map((t) => t.name).sort(), [...HERRAMIENTAS_CELESTE].sort());
+  assert.deepEqual(lista.result.tools.map((t) => t.name).sort(), herramientasDeLectura().sort());
   for (const t of lista.result.tools) assert.equal(t.annotations.readOnlyHint, true, t.name);
 
   const cursoId = "celeste-curso";
@@ -176,11 +183,14 @@ test("Celeste lee estado, cursos, curso y negocio, sin datos personales", async 
   await db.collection("matriculas").doc(`${cursoId}_beto`).set({ cursoId, uid: "beto", email: "beto@x.com" });
   await db.collection("ventas").add({ uid: "ana", email: "ana.perez@gmail.com", cursoId, titulo: "Curso Celeste", valor: 100_000, parteAliado: 0, creadoMs: Date.now() });
 
-  for (const h of HERRAMIENTAS_CELESTE) {
-    const r = await pedir(h, h === "curso" ? { id: cursoId } : {});
-    assert.equal(r.error, false, `${h}: ${r.texto}`);
-    for (const dato of ["ana.perez", "an***@", "beto@", "Ana Pérez", "3001234567"]) assert.ok(!r.texto.includes(dato), `${h} no muestra «${dato}»`);
+  for (const h of herramientasDeLectura()) {
+    const r = await pedir(h, h === "curso" ? { id: cursoId } : h === "reproductor" ? { guid: G2 } : {});
+    assert.ok(!/^No autorizado/.test(r.texto), `${h}: ${r.texto}`);
+    for (const dato of ["ana.perez", "beto@", "Ana Pérez", "3001234567"]) assert.ok(!r.texto.includes(dato), `${h} no muestra «${dato}»`);
   }
+  for (const h of ["estado", "cursos", "curso", "negocio", "resumen", "pagos", "bunny_videos", "reproductor", "proyectos"]) assert.equal((await pedir(h, h === "curso" ? { id: cursoId } : h === "reproductor" ? { guid: G2 } : {})).error, false, h);
+  await db.collection("cobros").doc("nd-000000000000000000000077").set({ email: "ana.perez@gmail.com", valor: 1000, estado: "pagado", creadoMs: Date.now() + 1000 });
+  assert.equal(JSON.parse((await pedir("pagos")).texto)[0].email, "an***@gmail.com");
   const n = JSON.parse((await pedir("negocio")).texto);
   assert.equal(n.estudiantes, 2);
   assert.ok(n.ventas.n >= 1 && n.ventas.total >= 100_000);
@@ -192,8 +202,8 @@ test("Celeste lee estado, cursos, curso y negocio, sin datos personales", async 
 test("Celeste no puede escribir, publicar, borrar, cobrar ni gastar créditos", async () => {
   const celeste = llaveCeleste(conBearer(`Bearer ${CELESTE}`), CELESTE);
   const antes = JSON.stringify((await db.collection("cursos").get()).docs.map((d) => [d.id, d.data()]));
-  const prohibidas = HERRAMIENTAS.map((h) => h.name).filter((n) => !HERRAMIENTAS_CELESTE.includes(n));
-  for (const n of ["guardar_curso", "cambiar_estado", "borrar_curso", "bunny_traer_video", "bunny_preparar_subida", "bunny_borrar_video", "revisar_cobro", "probar_voz_lucid", "armar_clase", "pagos", "resumen"]) assert.ok(prohibidas.includes(n), n);
+  const prohibidas = HERRAMIENTAS.map((h) => h.name).filter((n) => !herramientasDeLectura().includes(n));
+  for (const n of ["guardar_curso", "cambiar_estado", "borrar_curso", "bunny_traer_video", "bunny_preparar_subida", "bunny_borrar_video", "revisar_cobro", "probar_voz_lucid", "armar_clase", "aprobar_guion", "crear_proyecto", "guardar_guion", "crear_curso_borrador"]) assert.ok(prohibidas.includes(n), n);
   for (const name of [...prohibidas, "no_existe"]) {
     const r = await atender(db, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name, arguments: { id: "celeste-curso", estado: "borrador", curso: { titulo: "x", precio: 0, modulos: [], lecciones: [] }, guid: G2, referencia: "nd-000000000000000000000001", voz: "v", texto: "hola" } } }, celeste, servicios);
     assert.equal(r.result.isError, true, name);

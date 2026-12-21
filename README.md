@@ -149,9 +149,10 @@ allí; volver a conectar la misma app revoca la anterior. También sirve la form
 
 **Celeste (solo lectura).** El panel personal del dueño entra al mismo `POST /api/mcp` con
 `Authorization: Bearer <CLAUDE_CELESTE_KEY>` (variable de entorno de Netlify; nunca va al repositorio ni a la base).
-Con esa llave solo ve y puede usar `estado`, `cursos`, `curso` y `negocio` (ventas, recargas, saldo y estudiantes en
-cifras). No recibe correos, nombres ni teléfonos de estudiantes; cualquier otra herramienta (escribir, publicar, borrar,
-cobrar, gastar créditos, o leer datos de personas como `pagos` o `resumen`) responde «No autorizado». Sin la variable,
+Con esa llave `tools/list` muestra solo las herramientas de lectura (`readOnlyHint: true`), incluidas las que se
+agreguen después: cada herramienta nueva debe marcarse como lectura o escritura (en el estudio, las nuevas quedan como
+escritura hasta agregarlas a `LECTURA_ESTUDIO`). Lo que escribe, publica, borra, cobra o gasta créditos responde
+«No autorizado». Los correos salen enmascarados; `negocio` da ventas, recargas y estudiantes solo en cifras. Sin la variable,
 o si mide menos de 24 caracteres, esa entrada queda cerrada.
 
 ### Nodus IA y la fábrica de cursos

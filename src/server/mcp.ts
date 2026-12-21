@@ -68,6 +68,8 @@ const CURSO_ESQUEMA = {
   required: ["titulo", "precio", "modulos", "lecciones"],
 };
 
+const LECTURA_ESTUDIO = ["proyectos", "ver_proyecto", "ver_guion", "ver_nota", "aprendizaje"];
+
 export const HERRAMIENTAS: Herramienta[] = [
   { name: "estado", title: "Estado de la academia", description: "Revisión en vivo: base de datos, Bunny (llaves, si la llave sirve y cuántos videos hay), InnovaPay (si están la llave y el secreto del aviso) y conteo de cursos. Empieza por aquí.", inputSchema: obj(), annotations: lectura },
   { name: "resumen", title: "Números del súper admin", description: "Wallets, recargas, ventas, matrículas y últimos cobros (correos enmascarados).", inputSchema: obj(), annotations: lectura },
@@ -91,19 +93,21 @@ export const HERRAMIENTAS: Herramienta[] = [
     title: h.description.split(/[.:]/)[0].slice(0, 60),
     description: `[Estudio de cursos] ${h.description}${h.confirmar ? " Confírmalo con la persona antes de llamarla." : ""}${h.parameters.properties.proyecto ? " Sin «proyecto» se usa el proyecto «general»." : ""}`,
     inputSchema: h.parameters,
-    annotations: ["proyectos", "ver_proyecto", "ver_guion", "ver_nota", "aprendizaje"].includes(h.name) ? lectura : cambia,
+    // Solo estas leen; cualquier herramienta nueva del estudio queda como escritura hasta que se marque aquí.
+    annotations: LECTURA_ESTUDIO.includes(h.name) ? lectura : cambia,
   })),
   { name: "negocio", title: "Negocio en cifras", description: "Solo cifras, sin datos personales: ventas (número, total, parte de aliados y por curso), recargas por PSE (pagadas, total y en proceso), saldo en wallets, estudiantes (número) y matrículas.", inputSchema: obj(), annotations: lectura },
   { name: "revisar_cobro", title: "Revisar una recarga con InnovaPay", description: "Le pregunta a InnovaPay por una recarga y, si el banco ya la aprobó, acredita el saldo (lo mismo que hace el aviso de InnovaPay).", inputSchema: obj({ referencia: { type: "string", description: "nd-… de la recarga." } }, ["referencia"]), annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
 ];
 
 /**
- * Lo único que puede usar la llave de Celeste (CLAUDE_CELESTE_KEY): herramientas que solo leen y no devuelven correos,
- * nombres ni teléfonos de estudiantes. Todo lo demás (escribir, publicar, borrar, cobrar, gastar créditos y también las
- * lecturas con datos de personas, como «pagos» o «resumen») responde «No autorizado».
+ * La llave de Celeste (CLAUDE_CELESTE_KEY) puede usar TODA herramienta marcada como lectura (`readOnlyHint: true`),
+ * incluidas las que se agreguen después: cada herramienta debe decir si lee o cambia algo. Lo que escribe, publica,
+ * borra, cobra o gasta créditos (`readOnlyHint: false`) responde «No autorizado». Los correos salen enmascarados.
  */
-export const HERRAMIENTAS_CELESTE = ["estado", "cursos", "curso", "negocio"] as const;
-export const puedeUsar = (quien: LlaveVista, nombre: string) => !quien.soloLectura || (HERRAMIENTAS_CELESTE as readonly string[]).includes(nombre);
+export const esLectura = (nombre: string) => HERRAMIENTAS.find((h) => h.name === nombre)?.annotations.readOnlyHint === true;
+export const herramientasDeLectura = () => HERRAMIENTAS.filter((h) => h.annotations.readOnlyHint === true).map((h) => h.name);
+export const puedeUsar = (quien: LlaveVista, nombre: string) => !quien.soloLectura || esLectura(nombre);
 export const NO_AUTORIZADO = "No autorizado: la llave de Celeste es de solo lectura y no puede usar esta herramienta.";
 
 /** «ana.perez@gmail.com» → «an***@gmail.com». */
@@ -294,7 +298,7 @@ const INSTRUCCIONES =
   "Conector de Nodus Academy (academia de cursos; base de datos propia en Firebase, videos en Bunny Stream y pagos por PSE con InnovaPay). Empieza con «estado». Los cursos se venden completos a un solo precio; los módulos solo ordenan los videos. Un curso nuevo queda en borrador: publícalo con «cambiar_estado» solo después de confirmarlo con la persona. Para probar videos sin navegador usa «bunny_traer_video» con un enlace https público y espera a que «bunny_videos» lo muestre listo. Los correos salen enmascarados. Nunca inventes cifras. Estudio de cursos (las mismas herramientas de Nodus IA en el panel): cada curso nuevo es un proyecto con memoria (proyectos, crear_proyecto, guardar_contexto), pensum (guardar_pensum) y un guion por clase en el molde fijo (guardar_guion; lee «ver_proyecto» para ver el molde y el estado). aprobar_guion y armar_clase se hacen solo después de confirmarlo con la persona; armar_clase gasta créditos.";
 
 const INSTRUCCIONES_CELESTE =
-  "Conector de Nodus Academy para Celeste, de SOLO LECTURA. Herramientas: «estado» (estado general), «cursos» y «curso» (cursos y su estado), «negocio» (ventas, pagos y estudiantes en cifras). No hay datos personales de estudiantes. Cualquier otra herramienta responde «No autorizado». Nunca inventes cifras.";
+  "Conector de Nodus Academy para Celeste, de SOLO LECTURA: solo aparecen las herramientas que leen. Empieza con «estado»; «negocio» da ventas, pagos y estudiantes en cifras. Los correos salen enmascarados. Lo que escribe, publica, borra, cobra o gasta créditos responde «No autorizado». Nunca inventes cifras.";
 
 export async function atender(db: Firestore, m: Rpc, quien: LlaveVista, s: Servicios = SERVICIOS) {
   if (m.method === "initialize") return responder(m.id, { protocolVersion: m.params?.protocolVersion || VERSION_MCP, capabilities: { tools: {} }, serverInfo: { name: "nodus-academy", version: "1.0.0" }, instructions: quien.soloLectura ? INSTRUCCIONES_CELESTE : INSTRUCCIONES });

@@ -67,7 +67,7 @@ export async function comprobarLlave(db: Firestore, llave: string | null): Promi
 
 /**
  * Llave de Celeste (el panel personal del dueño): vive solo en la variable de entorno CLAUDE_CELESTE_KEY de Netlify,
- * llega en `Authorization: Bearer …` y es de SOLO LECTURA (ver HERRAMIENTAS_CELESTE en mcp.ts). Nunca se guarda en la
+ * llega en `Authorization: Bearer …` y es de SOLO LECTURA (solo herramientas con readOnlyHint, ver puedeUsar en mcp.ts). Nunca se guarda en la
  * base ni se muestra. Sin la variable (o si es muy corta) no entra nadie por aquí.
  */
 export function llaveCeleste(req: Request, esperada: string | undefined = process.env.CLAUDE_CELESTE_KEY): LlaveVista | null {
