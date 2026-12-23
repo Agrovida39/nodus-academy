@@ -24,6 +24,8 @@ if (!salida) {
 }
 const muestras = resto.includes("--muestras") || resto.includes("--solo-muestras");
 const soloMuestras = resto.includes("--solo-muestras");
+// --muestra-en=0.97: en qué punto de cada escena se toma la muestra (por defecto, a los tres cuartos).
+const muestraEn = Number(resto.find((a) => a.startsWith("--muestra-en="))?.split("=")[1]) || 0.75;
 const leccion = JSON.parse(readFileSync(resolve(archivo), "utf8"));
 const trabajo = join(dirname(resolve(salida)), ".pizarra-trabajo");
 rmSync(trabajo, { recursive: true, force: true });
@@ -41,7 +43,8 @@ const escenas = leccion.escenas.map((e, n) => {
   const t = JSON.parse(readFileSync(join(carpetaVoz, `${e.id}.json`), "utf8"));
   const audio = duracion(join(carpetaVoz, `${e.id}.mp3`));
   const t0 = n === 0 ? 0.5 : 0.35;
-  let dur = t0 + audio + (n === leccion.escenas.length - 1 ? 1.6 : 0.7);
+  // «pausa»: segundos de más al final de la escena, para que un dibujo nombrado al final alcance a terminarse.
+  let dur = t0 + audio + (n === leccion.escenas.length - 1 ? 1.6 : 0.7) + (Number(e.pausa) || 0);
   // Palabras con su tiempo (inicio de la primera letra y fin de la última).
   const palabras = [];
   let actual = null;
@@ -98,11 +101,13 @@ await pagina.evaluate((d) => window.cargar(d), {
   escenas,
   iconos: pathToFileURL(resolve(AQUI, "../../public/iconos")).href,
   disponibles: readdirSync(resolve(AQUI, "../../public/iconos")).filter((f) => f.endsWith(".webp")).map((f) => f.slice(0, -5)),
-  marca: pathToFileURL(resolve(AQUI, "../../public/brand/nodus-academy-ia.webp")).href,
+  // Una lección puede traer su propia marca (por ejemplo, el logo de la plataforma que explica), relativa a la lección.
+  marca: pathToFileURL(leccion.marca ? resolve(dirname(resolve(archivo)), leccion.marca) : resolve(AQUI, "../../public/brand/nodus-academy-ia.webp")).href,
+  recursos: pathToFileURL(resolve(recursos)).href,
 });
 
 if (soloMuestras) {
-  for (const f of [0, ...[...new Set(escenas.map((e) => Math.floor((e.inicio + e.dur * 0.75) * FPS)))]]) {
+  for (const f of [0, ...[...new Set(escenas.map((e) => Math.floor((e.inicio + e.dur * muestraEn) * FPS)))]]) {
     await pagina.evaluate((t) => window.pintar(t), f / FPS);
     await pagina.screenshot({ path: join(dirname(resolve(salida)), `muestra-${String(f).padStart(4, "0")}.png`) });
   }
@@ -116,7 +121,7 @@ if (soloMuestras) {
 const video = join(trabajo, "pizarra.mp4");
 const cod = spawn("ffmpeg", ["-y", "-v", "error", "-f", "image2pipe", "-framerate", String(FPS), "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", video], { stdio: ["pipe", "inherit", "inherit"] });
 const cuadros = Math.ceil(total * FPS);
-const mitades = new Set(escenas.map((e) => Math.floor((e.inicio + e.dur * 0.75) * FPS)));
+const mitades = new Set(escenas.map((e) => Math.floor((e.inicio + e.dur * muestraEn) * FPS)));
 for (let f = 0; f < cuadros; f++) {
   await pagina.evaluate((t) => window.pintar(t), f / FPS);
   const img = await pagina.screenshot({ type: "jpeg", quality: 92 });

@@ -13,6 +13,12 @@ y clips reales (propios o de stock con licencia) donde hace falta ver algo de ve
    - `clip`: un video real a pantalla completa (`archivo`, dentro de la carpeta de recursos), con su `rotulo` y su `credito`.
    - `comparar`: «antes» y «después», con cada parte del «después» marcada con su color.
    - `cierre`: título, texto, etiquetas e ícono.
+   - `dibujo`: una pizarra que se dibuja a mano, con un lápiz que sigue la punta del trazo. Sus `piezas` son trazos
+     SVG (`trazo`: `x`, `y`, `w`, `h`, `vb`, `paths`, con `relleno` opcional que se pinta al terminar), imágenes
+     (`img`: `icono:<nombre>`, `marca` o `recurso:<archivo>`) y textos a mano (`texto`). Cada una sale cuando la voz dice
+     su `cuando` (`mas` corre el momento en segundos); `desde0` la deja completa en el primer cuadro. Ningún trazo se
+     queda a medias: termina antes de que acabe la escena, y `pausa` alarga la escena si hace falta.
+     La lección puede traer su propia `marca` (ruta relativa a la lección), por ejemplo el logo de la plataforma que explica.
 2. **Voz** (ElevenLabs, voz del catálogo, con el tiempo de cada letra). Cobra solo las escenas que cambiaron:
 
    ```bash
