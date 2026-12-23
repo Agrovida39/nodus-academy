@@ -27,7 +27,16 @@ export const ESCENAS: Record<string, string> = {
   pensum: "titulo, modulos [{titulo, icono, cuando}] (el mapa del curso, en la bienvenida)",
   cierre: "titulo («Tu turno»), texto (la tarea), lista? [palabras clave], siguiente («Siguiente clase: …»), icono",
 };
-export const ICONOS = ["agentes", "avatares", "campanas", "candado", "certificado", "coaching", "coliving", "comerciales", "finanzas", "flipping", "huerta", "ia", "kit", "laboratorio", "orellanas", "wallet"];
+/**
+ * Íconos 3D de la pizarra (public/iconos/), en grupos. «agro» es el agro tradicional y las redes (Meta y campañas);
+ * «fungi» es solo el mundo de los hongos (Soy Fungi): en un curso de hongos se usan los de «fungi» antes que los de «agro».
+ */
+export const ICONOS_GRUPOS: Record<string, string[]> = {
+  cursos: ["agentes", "avatares", "campanas", "candado", "certificado", "coaching", "coliving", "comerciales", "finanzas", "flipping", "huerta", "ia", "kit", "laboratorio", "orellanas", "wallet"],
+  agro: ["activar-campana", "alcance", "anuncio", "borrador-pausa", "boton-whatsapp", "clics", "conectar-cuentas", "contactos", "cuenta-profesional", "cuenta-publicitaria", "gasto-maximo", "pagina-finca", "pieza-video", "presupuesto", "publico", "resultados", "revision-meta", "tarjeta-pago", "textos-ia", "ubicacion-radio"],
+  fungi: ["cepa", "champinones", "clima-sala", "colonizacion", "contaminacion", "cosecha-hongos", "esterilizacion", "fructificacion", "incubacion", "inoculacion", "laboratorio-hongos", "mezcla-sustrato", "micelio", "orellana-racimo", "pasteurizacion", "pesaje-cosecha", "primordios", "semilla-grano", "sustrato", "tubular"],
+};
+export const ICONOS = Object.values(ICONOS_GRUPOS).flat();
 
 /**
  * Las 6 etapas de cada clase (menos la bienvenida), en este orden. Cada escena lleva su «etapa» y solo puede ser de
@@ -63,7 +72,9 @@ ${ETAPAS.map((e, i) => `  ${i + 1}) ${e.id} — ${e.nombre}: ${e.que}. Escenas: 
   frase EXACTA que dice la voz de esa escena: en ese momento aparece el elemento en la pizarra.
 Escenas: ${Object.entries(ESCENAS)
   .map(([k, v]) => `${k} (${v})`)
-  .join("; ")}. Íconos: ${ICONOS.join(", ")}.`;
+  .join("; ")}. Íconos por grupo (${Object.entries(ICONOS_GRUPOS)
+  .map(([g, l]) => `${g}: ${l.join(", ")}`)
+  .join(" | ")}). En cursos de hongos y Soy Fungi usa los del grupo fungi; los de agro son del agro tradicional y de Meta y campañas.`;
 
 type Escena = Record<string, unknown> & { id: string; tipo: string; voz: string };
 export type Pensum = { modulos: { titulo: string; objetivo: string; clases: { id: string; titulo: string; objetivo: string; minutos: number }[] }[] };

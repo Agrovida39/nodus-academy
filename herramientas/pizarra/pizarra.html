@@ -104,7 +104,7 @@ function titulo(raiz, esc, texto, desde = 0) {
 const ESCENAS = {
   portada(raiz, esc) {
     // Todo visible desde el primer cuadro: el video nunca arranca en blanco ni en negro.
-    const ic = el("img", { src: L.icono(esc.icono), style: "position:absolute; left:120px; top:200px; width:230px; height:230px; border-radius:22%; box-shadow:0 30px 60px rgba(27,31,59,.18)" }, raiz);
+    const ic = el("img", { src: L.icono(esc.icono), style: "position:absolute; left:120px; top:200px; width:230px; height:230px; border-radius:22%; filter:drop-shadow(0 26px 30px rgba(27,31,59,.20))" }, raiz);
     const col = el("div", { style: "position:absolute; left:405px; top:0; height:620px; width:800px; display:flex; flex-direction:column; justify-content:center; gap:14px" }, raiz);
     ajustar(el("div", { text: (L.curso || "").toUpperCase(), style: "font-size:20px; font-weight:800; letter-spacing:.22em; color:var(--violeta); white-space:nowrap" }, col), 800);
     ajustar(el("div", { text: esc.titulo, style: "font-size:68px; font-weight:900; line-height:1.04" }, col), 800, 230, 34);
@@ -335,7 +335,7 @@ const ESCENAS = {
 
   cierre(raiz, esc) {
     const fx = [];
-    const ic = el("img", { src: L.icono(esc.icono), style: "position:absolute; left:930px; top:150px; width:220px; height:220px; border-radius:22%; box-shadow:0 30px 60px rgba(27,31,59,.18)" }, raiz);
+    const ic = el("img", { src: L.icono(esc.icono), style: "position:absolute; left:930px; top:150px; width:220px; height:220px; border-radius:22%; filter:drop-shadow(0 26px 30px rgba(27,31,59,.20))" }, raiz);
     const t = el("div", { class: "mano", style: "position:absolute; left:110px; top:110px; font-size:110px; line-height:1" }, raiz);
     const s = ajustar(el("span", { class: "escribe", text: esc.titulo || "Tu turno" }, t), 780);
     const tx = ajustar(el("div", { text: esc.texto || "", style: "position:absolute; left:115px; top:250px; width:760px; font-size:38px; font-weight:700; line-height:1.3" }, raiz), 760, 160, 20);

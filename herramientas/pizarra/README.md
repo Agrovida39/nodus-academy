@@ -7,7 +7,7 @@ y clips reales (propios o de stock con licencia) donde hace falta ver algo de ve
 
 1. **Guion** (`lecciones/<clase>.json`): título, curso, voz y escenas. Cada escena tiene su texto hablado (`voz`) y lo
    que se ve. `cuando` es la frase de la voz en la que aparece cada cosa.
-   - `portada`: ícono 3D de la plataforma (`public/iconos/`), curso, título y subtítulo. Se ve completa desde el primer cuadro.
+   - `portada`: ícono 3D de la plataforma (`public/iconos/`, en grupos: cursos, agro y fungi; ver `ICONOS_GRUPOS` en `src/server/estudio.ts`), curso, título y subtítulo. Se ve completa desde el primer cuadro.
    - `flujo`: tres cajas con flechas (`pasos`) y una `nota`.
    - `lista`: hasta 4 puntos numerados con su detalle a mano.
    - `clip`: un video real a pantalla completa (`archivo`, dentro de la carpeta de recursos), con su `rotulo` y su `credito`.
