@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { before, test } from "node:test";
 import { base } from "../src/server/base.ts";
-import { crearProyecto, estimarVoz, GENERAL, ICONOS, ICONOS_GRUPOS, ICONOS_SOY_FUNGI, limpiarGuion, limpiarPensum, listarProyectos, usarEstudio, verProyecto } from "../src/server/estudio.ts";
+import { crearProyecto, estimarVoz, fraseCierre, GENERAL, ICONOS, revisarCierre, ICONOS_GRUPOS, ICONOS_SOY_FUNGI, limpiarGuion, limpiarPensum, listarProyectos, usarEstudio, verProyecto } from "../src/server/estudio.ts";
 import { leerMensajes, limpiarAdjuntos, prepararTurno, resolverHerramienta, vuelta } from "../src/server/ia.ts";
 import { tipoAudio } from "../src/server/nota.ts";
 import { revisarGuion } from "../src/server/critico.ts";
@@ -91,6 +91,17 @@ test("íconos por grupo: cada uno tiene su archivo y ningún nombre se repite", 
   for (const n of ICONOS) assert.ok(existsSync(new URL(`../public/iconos/${n}.webp`, import.meta.url)), `falta public/iconos/${n}.webp`);
   const hongos = limpiarGuion(GUION.map((e) => (e.tipo === "portada" ? { ...e, icono: "fructificacion" } : e.tipo === "cierre" ? { ...e, icono: "cosecha-hongos" } : e)));
   assert.deepEqual(hongos.avisos, []);
+});
+
+test("cierre de los videos de módulos: Fungía en Soy Fungi, INNOVA IA en INNOVA, nada en los demás cursos", () => {
+  assert.match(fraseCierre("Soy Fungi · Meta y campañas"), /preguntarle a Fungía\. No olvides recargar tus tokens\.$/);
+  assert.match(fraseCierre("INNOVA · Ventas"), /preguntarle a INNOVA IA\./);
+  assert.equal(fraseCierre("Innovación para tu negocio"), null);
+  assert.equal(fraseCierre("Cultivo de orellanas"), null);
+  const voz = "Tu tarea de hoy. Y recuerda que si no entiendes algun paso, puedes preguntarle a Fungia. No olvides recargar tus tokens";
+  assert.deepEqual(revisarCierre("Soy Fungi · Meta", [{ tipo: "cierre", voz }]), []);
+  assert.equal(revisarCierre("Soy Fungi · Meta", [{ tipo: "cierre", voz: "Tu tarea de hoy." }]).length, 1);
+  assert.deepEqual(revisarCierre("Crea contenido con IA", [{ tipo: "cierre", voz: "Tu tarea de hoy." }]), []);
 });
 
 test("proyecto: pensum, guion, aprobación, curso en borrador y fábrica", async () => {

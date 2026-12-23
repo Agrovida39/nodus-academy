@@ -75,7 +75,11 @@ ${ETAPAS.map((e, i) => `  ${i + 1}) ${e.id} — ${e.nombre}: ${e.que}. Escenas: 
   Antes de armar la clase, dile qué escenas son ilustración y qué material real falta.
 - «voz» es lo que dice el narrador en esa escena, en español de Colombia, de tú, frases cortas. Cada «cuando» es una
   frase EXACTA que dice la voz de esa escena: en ese momento aparece el elemento en la pizarra.
-Escenas: ${Object.entries(ESCENAS)
+- Videos explicativos de módulos de INNOVA o de Soy Fungi (el título del proyecto lleva la marca): la voz del
+  «cierre» termina SIEMPRE, al final y después del adelanto de la siguiente clase, con «Y recuerda que si no entiendes
+  algún paso, puedes preguntarle a Fungía. No olvides recargar tus tokens.» (en Soy Fungi) o «…preguntarle a INNOVA IA.
+  No olvides recargar tus tokens.» (en INNOVA). El texto del cierre en pantalla lo dice corto.
+Escenas:${Object.entries(ESCENAS)
   .map(([k, v]) => `${k} (${v})`)
   .join("; ")}. Íconos por grupo (${Object.entries(ICONOS_GRUPOS)
   .map(([g, l]) => `${g}: ${l.join(", ")}`)
@@ -420,6 +424,29 @@ async function marcarOrigen(db: Firestore, escenas: unknown) {
   );
 }
 
+/** Asistente de cada plataforma, para los videos explicativos de sus módulos (el título del proyecto lleva la marca). */
+export const ASISTENTES = [
+  { marca: /soy\s*fungi/i, nombre: "Fungía" },
+  { marca: /\binnova\b/i, nombre: "INNOVA IA" },
+] as const;
+
+/** Frase con la que termina SIEMPRE la voz del cierre en los videos de módulos de INNOVA y Soy Fungi; null en los demás cursos. */
+export function fraseCierre(tituloProyecto: string): string | null {
+  const a = ASISTENTES.find((x) => x.marca.test(tituloProyecto));
+  return a ? `Y recuerda que si no entiendes algún paso, puedes preguntarle a ${a.nombre}. No olvides recargar tus tokens.` : null;
+}
+
+const plano = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Avisa si el cierre de un video de módulo no termina con la frase de la plataforma. */
+export function revisarCierre(tituloProyecto: string, escenas: { tipo: string; voz: string }[]): string[] {
+  const frase = fraseCierre(tituloProyecto);
+  if (!frase) return [];
+  const cierre = escenas.find((e) => e.tipo === "cierre");
+  if (!cierre) return [];
+  return plano(String(cierre.voz)).endsWith(plano(frase)) ? [] : [`El cierre debe terminar con: «${frase}»`];
+}
+
 export async function guardarGuion(db: Firestore, proyecto: string, claseId: unknown, escenas: unknown) {
   const p = await verProyecto(db, proyecto);
   const id = texto(claseId, 40).toLowerCase();
@@ -427,6 +454,7 @@ export async function guardarGuion(db: Firestore, proyecto: string, claseId: unk
   if (!clase) throw new ErrorAcademia(`La clase «${id}» no está en el pensum. Guarda primero el pensum con esa clase.`);
   if (clase.estado === "en_fabrica") throw new ErrorAcademia("Esa clase se está armando en la fábrica: espera a que termine.");
   const g = limpiarGuion(await marcarOrigen(db, escenas));
+  g.avisos.push(...revisarCierre(p.titulo, g.escenas as { tipo: string; voz: string }[]));
   await ref(db, proyecto).collection("clases").doc(id).set({ escenas: g.escenas, avisos: g.avisos, caracteres: g.caracteres, estado: "guion", actualizadoMs: Date.now() }, { merge: true });
   await tocar(db, proyecto);
   return { clase: id, escenas: g.escenas.length, avisos: g.avisos, minutos: Number((g.caracteres / 15 / 60).toFixed(1)), costoVoz: costoVoz(p.voz, g.caracteres) };
