@@ -427,7 +427,7 @@ async function marcarOrigen(db: Firestore, escenas: unknown) {
 /** Asistente de cada plataforma, para los videos explicativos de sus módulos (el título del proyecto lleva la marca). */
 export const ASISTENTES = [
   { marca: /soy\s*fungi/i, nombre: "Fungía" },
-  { marca: /\binnova\b/i, nombre: "INNOVA IA" },
+  { marca: /\binnova(?:loft)?\b/i, nombre: "INNOVA IA" },
 ] as const;
 
 /** Frase con la que termina SIEMPRE la voz del cierre en los videos de módulos de INNOVA y Soy Fungi; null en los demás cursos. */

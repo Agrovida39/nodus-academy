@@ -97,6 +97,8 @@ test("cierre de los videos de módulos: Fungía en Soy Fungi, INNOVA IA en INNOV
   assert.match(fraseCierre("Soy Fungi · Meta y campañas"), /preguntarle a Fungía\. No olvides recargar tus tokens\.$/);
   assert.match(fraseCierre("INNOVA · Ventas"), /preguntarle a INNOVA IA\./);
   assert.equal(fraseCierre("Innovación para tu negocio"), null);
+  assert.match(fraseCierre("Innovaloft plataforma"), /preguntarle a INNOVA IA/);
+  assert.match(fraseCierre("Soy Fungi plataforma"), /preguntarle a Fungía/);
   assert.equal(fraseCierre("Cultivo de orellanas"), null);
   const voz = "Tu tarea de hoy. Y recuerda que si no entiendes algun paso, puedes preguntarle a Fungia. No olvides recargar tus tokens";
   assert.deepEqual(revisarCierre("Soy Fungi · Meta", [{ tipo: "cierre", voz }]), []);
