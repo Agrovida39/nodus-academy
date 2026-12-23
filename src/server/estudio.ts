@@ -27,7 +27,10 @@ export const ESCENAS: Record<string, string> = {
   pensum: "titulo, modulos [{titulo, icono, cuando}] (el mapa del curso, en la bienvenida)",
   cierre: "titulo («Tu turno»), texto (la tarea), lista? [palabras clave], siguiente («Siguiente clase: …»), icono",
 };
-export const ICONOS = ["agentes", "avatares", "campanas", "candado", "certificado", "coaching", "coliving", "comerciales", "finanzas", "flipping", "huerta", "ia", "kit", "laboratorio", "orellanas", "wallet"];
+export const ICONOS_NODUS = ["agentes", "avatares", "campanas", "candado", "certificado", "coaching", "coliving", "comerciales", "finanzas", "flipping", "huerta", "ia", "kit", "laboratorio", "orellanas", "wallet"];
+/** Tanda de íconos 3D de Soy Fungi (soyfungi.com), para los videos de sus cursos: mismos nombres que en Soy Fungi con «sf-» */
+export const ICONOS_SOY_FUNGI = ["sf-fungia", "sf-hongos", "sf-mi-finca", "sf-cultivos", "sf-cosecha", "sf-micelio", "sf-sustrato", "sf-fructificacion", "sf-inoculacion", "sf-incubacion", "sf-laboratorio", "sf-tienda-fungi", "sf-catalogo", "sf-pedidos", "sf-domicilios", "sf-pos", "sf-billetera", "sf-fungi-pay", "sf-academia", "sf-meta-campanas", "sf-meta-publicaciones", "sf-meta-reels", "sf-meta-medios", "sf-meta-resultados", "sf-contenido-ia", "sf-fotos-ia", "sf-videos", "sf-calendario", "sf-whatsapp", "sf-perfil", "sf-recetas", "sf-chef-fungi", "sf-trazabilidad", "sf-ventas", "sf-cuenta", "sf-config"];
+export const ICONOS = [...ICONOS_NODUS, ...ICONOS_SOY_FUNGI];
 
 /**
  * Las 6 etapas de cada clase (menos la bienvenida), en este orden. Cada escena lleva su «etapa» y solo puede ser de
@@ -63,7 +66,7 @@ ${ETAPAS.map((e, i) => `  ${i + 1}) ${e.id} — ${e.nombre}: ${e.que}. Escenas: 
   frase EXACTA que dice la voz de esa escena: en ese momento aparece el elemento en la pizarra.
 Escenas: ${Object.entries(ESCENAS)
   .map(([k, v]) => `${k} (${v})`)
-  .join("; ")}. Íconos: ${ICONOS.join(", ")}.`;
+  .join("; ")}. Íconos: ${ICONOS_NODUS.join(", ")}. Íconos de Soy Fungi (úsalos solo en cursos de Soy Fungi): ${ICONOS_SOY_FUNGI.join(", ")}.`;
 
 type Escena = Record<string, unknown> & { id: string; tipo: string; voz: string };
 export type Pensum = { modulos: { titulo: string; objetivo: string; clases: { id: string; titulo: string; objetivo: string; minutos: number }[] }[] };

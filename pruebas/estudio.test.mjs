@@ -1,9 +1,10 @@
 // Estudio de cursos y Nodus IA: proyectos, pensum, guiones con el molde, curso en borrador, confirmaciones de las
 // herramientas que cuestan y la conversación guardada. OpenAI y la fábrica se simulan. Se corre con `npm test`.
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { before, test } from "node:test";
 import { base } from "../src/server/base.ts";
-import { crearProyecto, estimarVoz, GENERAL, limpiarGuion, limpiarPensum, listarProyectos, usarEstudio, verProyecto } from "../src/server/estudio.ts";
+import { crearProyecto, estimarVoz, GENERAL, ICONOS_SOY_FUNGI, limpiarGuion, limpiarPensum, listarProyectos, usarEstudio, verProyecto } from "../src/server/estudio.ts";
 import { leerMensajes, limpiarAdjuntos, prepararTurno, resolverHerramienta, vuelta } from "../src/server/ia.ts";
 import { tipoAudio } from "../src/server/nota.ts";
 import { revisarGuion } from "../src/server/critico.ts";
@@ -73,6 +74,15 @@ test("guion: el molde completo no deja avisos; lo que falta y las frases que la 
   assert.ok(!bienvenida.avisos.some((a) => /etapa/i.test(a)), "la bienvenida no lleva etapas");
   assert.throws(() => limpiarGuion([{ tipo: "portada", voz: "" }]), /le falta la voz/);
   assert.ok(estimarVoz(1000) > 200 && estimarVoz(1000) < 250);
+});
+
+test("íconos de Soy Fungi: la pizarra los acepta y cada uno tiene su archivo", () => {
+  assert.ok(ICONOS_SOY_FUNGI.length >= 30 && ICONOS_SOY_FUNGI.every((n) => n.startsWith("sf-")));
+  for (const n of ICONOS_SOY_FUNGI) assert.ok(existsSync(new URL(`../public/iconos/${n}.webp`, import.meta.url)), `falta public/iconos/${n}.webp`);
+  const conSf = limpiarGuion(GUION.map((e) => (e.tipo === "portada" || e.tipo === "cierre" ? { ...e, icono: "sf-fungia" } : e)));
+  assert.deepEqual(conSf.avisos, []);
+  const inventado = limpiarGuion(GUION.map((e) => (e.tipo === "portada" ? { ...e, icono: "sf-no-existe" } : e)));
+  assert.ok(inventado.avisos.some((a) => /el ícono debe ser uno de/.test(a)));
 });
 
 test("proyecto: pensum, guion, aprobación, curso en borrador y fábrica", async () => {
