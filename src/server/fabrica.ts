@@ -10,6 +10,7 @@ import OpenAI, { toFile } from "openai";
 import { prepararSubida } from "./bunny.ts";
 import { PROYECTOS, verProyecto, type Fabrica } from "./estudio.ts";
 import { ErrorAcademia } from "./reglas.ts";
+import { letrasEscritas, paraVoz } from "./pronunciacion.ts";
 
 export const REPO_FABRICA = process.env.FABRICA_REPO || "Agrovida39/nodus-academy";
 export const FLUJO_FABRICA = process.env.FABRICA_FLUJO || "fabrica.yml";
@@ -131,12 +132,12 @@ export async function vozElevenLabs(t: unknown, vozId: unknown, antes?: unknown,
   const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${id}/with-timestamps?output_format=mp3_44100_128`, {
     method: "POST",
     headers: { "xi-api-key": llave, "content-type": "application/json" },
-    body: JSON.stringify({ text, model_id: "eleven_multilingual_v2", previous_text: texto(antes, 900) || undefined, next_text: texto(despues, 900) || undefined, voice_settings: { stability: 0.55, similarity_boost: 0.8, style: 0.15, use_speaker_boost: true } }),
+    body: JSON.stringify({ text: paraVoz(text), model_id: "eleven_multilingual_v2", previous_text: paraVoz(texto(antes, 900)) || undefined, next_text: paraVoz(texto(despues, 900)) || undefined, voice_settings: { stability: 0.55, similarity_boost: 0.8, style: 0.15, use_speaker_boost: true } }),
     signal: AbortSignal.timeout(25_000),
   });
   if (!r.ok) throw new ErrorAcademia(`ElevenLabs respondió ${r.status}.`, null, 502);
   const d = (await r.json()) as { audio_base64: string; alignment: { characters: string[]; character_start_times_seconds: number[]; character_end_times_seconds: number[] } };
-  return { audio: d.audio_base64, letras: d.alignment.characters, inicio: d.alignment.character_start_times_seconds, fin: d.alignment.character_end_times_seconds };
+  return { audio: d.audio_base64, letras: letrasEscritas(d.alignment.characters, text), inicio: d.alignment.character_start_times_seconds, fin: d.alignment.character_end_times_seconds };
 }
 
 export const LUCIDVOICE = "https://voice.lucidbot.co/api/voice";

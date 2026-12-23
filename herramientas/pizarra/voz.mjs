@@ -6,6 +6,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { letrasEscritas, paraVoz } from "../../src/server/pronunciacion.ts";
 
 const [, , archivo, carpeta] = process.argv;
 if (!archivo || !carpeta) {
@@ -20,7 +21,7 @@ console.log(`Voz: ${leccion.voz.nombre} · ${total} caracteres en ${leccion.esce
 
 let gastados = 0;
 for (const [i, e] of leccion.escenas.entries()) {
-  const huella = createHash("sha256").update(`${leccion.voz.id}|${leccion.voz.modelo}|${e.voz}`).digest("hex").slice(0, 12);
+  const huella = createHash("sha256").update(`${leccion.voz.id}|${leccion.voz.modelo}|${paraVoz(e.voz)}`).digest("hex").slice(0, 12);
   const mp3 = join(carpeta, `${e.id}.mp3`);
   const tiempos = join(carpeta, `${e.id}.json`);
   if (existsSync(tiempos) && JSON.parse(readFileSync(tiempos, "utf8")).huella === huella && existsSync(mp3)) {
@@ -31,11 +32,11 @@ for (const [i, e] of leccion.escenas.entries()) {
     method: "POST",
     headers: { "content-type": "application/json", "xi-api-key": process.env.ELEVENLABS_API_KEY || "la-pone-el-proxy" },
     body: JSON.stringify({
-      text: e.voz,
+      text: paraVoz(e.voz),
       model_id: leccion.voz.modelo,
       // El texto de al lado mantiene el tono parejo entre escenas.
-      previous_text: leccion.escenas[i - 1]?.voz,
-      next_text: leccion.escenas[i + 1]?.voz,
+      previous_text: leccion.escenas[i - 1] && paraVoz(leccion.escenas[i - 1].voz),
+      next_text: leccion.escenas[i + 1] && paraVoz(leccion.escenas[i + 1].voz),
       voice_settings: { stability: 0.55, similarity_boost: 0.8, style: 0.15, use_speaker_boost: true },
     }),
   });
@@ -46,7 +47,7 @@ for (const [i, e] of leccion.escenas.entries()) {
   const d = await res.json();
   writeFileSync(mp3, Buffer.from(d.audio_base64, "base64"));
   const a = d.alignment;
-  writeFileSync(tiempos, JSON.stringify({ huella, texto: e.voz, letras: a.characters, inicio: a.character_start_times_seconds, fin: a.character_end_times_seconds }));
+  writeFileSync(tiempos, JSON.stringify({ huella, texto: e.voz, letras: letrasEscritas(a.characters, e.voz), inicio: a.character_start_times_seconds, fin: a.character_end_times_seconds }));
   gastados += e.voz.length;
   console.log(`  ${e.id}: ${e.voz.length} caracteres · ${a.character_end_times_seconds.at(-1).toFixed(1)} s`);
 }
