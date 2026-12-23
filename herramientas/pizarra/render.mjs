@@ -104,6 +104,8 @@ await pagina.evaluate((d) => window.cargar(d), {
   // Una lección puede traer su propia marca (por ejemplo, el logo de la plataforma que explica), relativa a la lección.
   marca: pathToFileURL(leccion.marca ? resolve(dirname(resolve(archivo)), leccion.marca) : resolve(AQUI, "../../public/brand/nodus-academy-ia.webp")).href,
   recursos: pathToFileURL(resolve(recursos)).href,
+  // «sello»: el logo de la marca, pequeño, en una esquina de todo el video (en lugar de la marca de Nodus).
+  sello: leccion.sello ? pathToFileURL(resolve(dirname(resolve(archivo)), leccion.sello)).href : null,
 });
 
 if (soloMuestras) {

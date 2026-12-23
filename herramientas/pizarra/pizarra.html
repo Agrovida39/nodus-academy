@@ -34,6 +34,8 @@
     font-size: 27px; font-weight: 600; line-height: 1.3; text-align: center;
   }
   .pill { position: absolute; padding: 6px 16px; border-radius: 999px; font-weight: 800; font-size: 20px; color: #fff; }
+  #sello { position: absolute; top: 18px; right: 22px; height: 46px; z-index: 20; display: none; }
+  #sello.oscuro { filter: drop-shadow(0 0 3px rgba(255,255,255,.95)) drop-shadow(0 0 8px rgba(255,255,255,.6)); }
   #clip { position: absolute; inset: 0; width: 1280px; height: 720px; object-fit: cover; }
 </style>
 </head>
@@ -42,6 +44,7 @@
 <img id="clip" alt="" style="display:none" />
 <div id="escenario"></div>
 <div id="subtitulo" class="sub" style="display:none"></div>
+<img id="sello" alt="" />
 <script>
 // La lección se pinta como una función del tiempo: pintar(t) deja la pantalla exactamente como se ve en el segundo t.
 // Así cada cuadro del video sale igual siempre, sin depender de animaciones del navegador.
@@ -456,11 +459,18 @@ window.cargar = async (datos) => {
   L.icono = (n) => `${datos.iconos}/${hay.size && !hay.has(n) ? "ia" : n || "ia"}.webp`;
   for (const esc of L.escenas) {
     const raiz = el("div", { class: "escena", style: "opacity:0" }, document.getElementById("escenario"));
-    if (esc.tipo !== "clip" && esc.tipo !== "portada" && esc.tipo !== "dibujo" && !(esc.tipo === "foto" && esc.imagen)) el("img", { class: "marca", src: datos.marca }, raiz);
-    if (esc.tipo === "portada") el("img", { class: "marca", src: datos.marca, style: "height:44px; top:30px; right:36px" }, raiz);
+    if (!datos.sello && esc.tipo !== "clip" && esc.tipo !== "portada" && esc.tipo !== "dibujo" && !(esc.tipo === "foto" && esc.imagen)) el("img", { class: "marca", src: datos.marca }, raiz);
+    if (!datos.sello && esc.tipo === "portada") el("img", { class: "marca", src: datos.marca, style: "height:44px; top:30px; right:36px" }, raiz);
     const pintor = ESCENAS[esc.tipo] || ESCENAS.clip;
     if (!ESCENAS[esc.tipo]) console.warn("tipo de escena desconocido:", esc.tipo);
     capas.push({ esc, raiz, fx: pintor(raiz, esc), frases: frases(esc) });
+  }
+  // El sello: el logo de la marca, pequeño, en la esquina de arriba a la derecha de todo el video (menos en las escenas
+  // con «sinSello», por ejemplo las que ya muestran el logo en grande).
+  if (datos.sello) {
+    const s = document.getElementById("sello");
+    s.src = datos.sello;
+    await s.decode().catch(() => {});
   }
   await document.fonts.ready;
   return true;
@@ -485,6 +495,13 @@ window.pintar = async (t) => {
       escClip = c.esc;
       clip.style.opacity = op;
     }
+  }
+  const sello = document.getElementById("sello");
+  if (L.sello) {
+    const act = capas.find((c) => t - c.esc.inicio >= 0 && t - c.esc.inicio < c.esc.dur);
+    sello.style.display = act && !act.esc.sinSello ? "block" : "none";
+    // Sobre una foto o un clip (fondo oscuro), con un halo claro para que se lea.
+    sello.classList.toggle("oscuro", !!act && (act.esc.tipo === "clip" || (act.esc.tipo === "foto" && !!act.esc.imagen)));
   }
   sub.style.display = texto ? "block" : "none";
   if (texto) sub.textContent = texto;
