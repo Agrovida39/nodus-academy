@@ -27,14 +27,19 @@ export const ESCENAS: Record<string, string> = {
   pensum: "titulo, modulos [{titulo, icono, cuando}] (el mapa del curso, en la bienvenida)",
   cierre: "titulo («Tu turno»), texto (la tarea), lista? [palabras clave], siguiente («Siguiente clase: …»), icono",
 };
+export const ICONOS_NODUS = ["agentes", "avatares", "campanas", "candado", "certificado", "coaching", "coliving", "comerciales", "finanzas", "flipping", "huerta", "ia", "kit", "laboratorio", "orellanas", "wallet"];
+/** Tanda de íconos 3D de Soy Fungi (soyfungi.com), para los videos de sus cursos: mismos nombres que en Soy Fungi con «sf-» */
+export const ICONOS_SOY_FUNGI = ["sf-fungia", "sf-hongos", "sf-mi-finca", "sf-cultivos", "sf-cosecha", "sf-micelio", "sf-sustrato", "sf-fructificacion", "sf-inoculacion", "sf-incubacion", "sf-laboratorio", "sf-tienda-fungi", "sf-catalogo", "sf-pedidos", "sf-domicilios", "sf-pos", "sf-billetera", "sf-fungi-pay", "sf-academia", "sf-meta-campanas", "sf-meta-publicaciones", "sf-meta-reels", "sf-meta-medios", "sf-meta-resultados", "sf-contenido-ia", "sf-fotos-ia", "sf-videos", "sf-calendario", "sf-whatsapp", "sf-perfil", "sf-recetas", "sf-chef-fungi", "sf-trazabilidad", "sf-ventas", "sf-cuenta", "sf-config"];
 /**
  * Íconos 3D de la pizarra (public/iconos/), en grupos. «agro» es el agro tradicional y las redes (Meta y campañas);
- * «fungi» es solo el mundo de los hongos (Soy Fungi): en un curso de hongos se usan los de «fungi» antes que los de «agro».
+ * «fungi» es el mundo de los hongos (cepa, sustrato, inoculación, colonización, fructificación, cosecha); «soy-fungi»
+ * son los módulos de la plataforma Soy Fungi. En un curso de hongos o de Soy Fungi se usan «fungi» y «soy-fungi».
  */
 export const ICONOS_GRUPOS: Record<string, string[]> = {
-  cursos: ["agentes", "avatares", "campanas", "candado", "certificado", "coaching", "coliving", "comerciales", "finanzas", "flipping", "huerta", "ia", "kit", "laboratorio", "orellanas", "wallet"],
+  cursos: ICONOS_NODUS,
   agro: ["activar-campana", "alcance", "anuncio", "borrador-pausa", "boton-whatsapp", "clics", "conectar-cuentas", "contactos", "cuenta-profesional", "cuenta-publicitaria", "gasto-maximo", "pagina-finca", "pieza-video", "presupuesto", "publico", "resultados", "revision-meta", "tarjeta-pago", "textos-ia", "ubicacion-radio"],
   fungi: ["cepa", "champinones", "clima-sala", "colonizacion", "contaminacion", "cosecha-hongos", "esterilizacion", "fructificacion", "incubacion", "inoculacion", "laboratorio-hongos", "mezcla-sustrato", "micelio", "orellana-racimo", "pasteurizacion", "pesaje-cosecha", "primordios", "semilla-grano", "sustrato", "tubular"],
+  "soy-fungi": ICONOS_SOY_FUNGI,
 };
 export const ICONOS = Object.values(ICONOS_GRUPOS).flat();
 
@@ -74,7 +79,7 @@ Escenas: ${Object.entries(ESCENAS)
   .map(([k, v]) => `${k} (${v})`)
   .join("; ")}. Íconos por grupo (${Object.entries(ICONOS_GRUPOS)
   .map(([g, l]) => `${g}: ${l.join(", ")}`)
-  .join(" | ")}). En cursos de hongos y Soy Fungi usa los del grupo fungi; los de agro son del agro tradicional y de Meta y campañas.`;
+  .join(" | ")}). En cursos de hongos y de Soy Fungi usa los de fungi y soy-fungi (los de soy-fungi solo ahí); los de agro son del agro tradicional y de Meta y campañas.`;
 
 type Escena = Record<string, unknown> & { id: string; tipo: string; voz: string };
 export type Pensum = { modulos: { titulo: string; objetivo: string; clases: { id: string; titulo: string; objetivo: string; minutos: number }[] }[] };
