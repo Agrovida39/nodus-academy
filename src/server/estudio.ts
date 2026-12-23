@@ -469,7 +469,7 @@ export async function leerGuion(db: Firestore, proyecto: string, claseId: unknow
 }
 
 /** El curso de la academia (en borrador) con el temario del pensum; los videos se ponen cuando la fábrica los arma. */
-export async function cursoDesdePensum(db: Firestore, proyecto: string, precio: unknown, resumen: unknown) {
+export async function cursoDesdePensum(db: Firestore, proyecto: string, precio: unknown, resumen: unknown, grupo?: unknown) {
   const p = await verProyecto(db, proyecto);
   if (!p.pensum) throw new ErrorAcademia("Primero guarda el pensum del proyecto.");
   const clases = await ref(db, proyecto).collection("clases").get();
@@ -480,7 +480,7 @@ export async function cursoDesdePensum(db: Firestore, proyecto: string, precio: 
   const curso = {
     titulo: p.titulo,
     resumen: texto(resumen, 400) || p.pensum.modulos.map((m) => m.titulo).join(" · ").slice(0, 400),
-    grupo: "Inteligencia artificial",
+    grupo: texto(grupo, 60) || "Inteligencia artificial",
     precio: Math.max(0, Math.round((Number(precio) || 0) / 1000) * 1000),
     portada: null,
     aliado: null,
@@ -506,6 +506,7 @@ export const HERRAMIENTAS_ESTUDIO: HerramientaEstudio[] = [
   { name: "proyectos", description: "Los proyectos de curso (cada uno con su pensum y sus clases).", parameters: obj() },
   { name: "ver_proyecto", description: "Detalle de un proyecto: contexto (memoria), voz, pensum y estado de cada clase.", parameters: obj(PROYECTO) },
   { name: "crear_proyecto", description: "Crea un proyecto para un curso nuevo, con el contexto inicial (tema, público, resultado prometido, nivel, tono).", parameters: obj({ titulo: { type: "string" }, contexto: { type: "string" } }, ["titulo", "contexto"]) },
+  { name: "renombrar_proyecto", description: "Cambia el título del proyecto; su curso toma ese nombre la próxima vez que se guarde con crear_curso_borrador.", parameters: obj({ ...PROYECTO, titulo: { type: "string" } }, ["titulo"]) },
   { name: "guardar_contexto", description: "Reemplaza la memoria del proyecto: público, tono, promesa, decisiones tomadas y pendientes. Escríbela completa (no solo lo nuevo).", parameters: obj({ ...PROYECTO, contexto: { type: "string" } }, ["contexto"]) },
   {
     name: "guardar_pensum",
@@ -559,7 +560,7 @@ export const HERRAMIENTAS_ESTUDIO: HerramientaEstudio[] = [
   },
   { name: "aprobar_guion", description: "Marca el guion de una clase como aprobado para armar el video. Solo si pasó el filtro anti-relleno con esta misma versión (o con «forzar» y el motivo, si la persona lo pide). Lo confirma la persona en pantalla.", parameters: obj({ ...PROYECTO, clase: { type: "string" }, forzar: { type: "boolean" }, motivo: { type: "string" } }, ["clase"]), confirmar: true },
   { name: "elegir_voz", description: "La voz del narrador de todo el curso. La primera opción es LucidVoice (id = apiVoiceId, lucidbot-…); ElevenLabs (id = voice_id) es el respaldo. Con «para_todos» queda como la voz de todos los proyectos que no tengan una propia.", parameters: obj({ ...PROYECTO, proveedor: { type: "string", enum: [...PROVEEDORES_VOZ] }, id: { type: "string" }, nombre: { type: "string" }, para_todos: { type: "boolean" } }, ["proveedor", "id", "nombre"]) },
-  { name: "crear_curso_borrador", description: "Crea o actualiza en la academia el curso de este proyecto, en borrador, con el temario del pensum. Nunca lo publica.", parameters: obj({ ...PROYECTO, precio: { type: "integer", description: "Precio en pesos colombianos (se redondea a miles; 0 = gratis)." }, resumen: { type: "string" } }) },
+  { name: "crear_curso_borrador", description: "Crea o actualiza en la academia el curso de este proyecto, en borrador, con el temario del pensum. Nunca lo publica.", parameters: obj({ ...PROYECTO, precio: { type: "integer", description: "Precio en pesos colombianos (se redondea a miles; 0 = gratis)." }, resumen: { type: "string" }, grupo: { type: "string", description: "Categoría del curso en la academia (por defecto «Inteligencia artificial»; «Plataformas» para los cursos de cómo usar Soy Fungi, INNOVA o Agrovida)." } }) },
   { name: "armar_clase", description: "Manda a la fábrica de video una clase con el guion aprobado: voz, pizarra, clips y subida a Bunny. Gasta créditos: la persona lo confirma en pantalla.", parameters: obj({ ...PROYECTO, clase: { type: "string" } }, ["clase"]), confirmar: true },
 ];
 
@@ -588,6 +589,12 @@ export async function usarEstudio(db: Firestore, nombre: string, a: Record<strin
       return { ...(await verProyecto(db, p)), notas: await listarNotas(db, p), molde: MOLDE };
     case "crear_proyecto":
       return crearProyecto(db, a.titulo, a.contexto);
+    case "renombrar_proyecto": {
+      const titulo = texto(a.titulo, 120);
+      if (!titulo) throw new ErrorAcademia("El proyecto necesita un título.");
+      await tocar(db, p, { titulo });
+      return { ok: true, titulo };
+    }
     case "guardar_contexto":
       await tocar(db, p, { contexto: texto(a.contexto, 8000) });
       return { ok: true };
@@ -649,7 +656,7 @@ export async function usarEstudio(db: Firestore, nombre: string, a: Record<strin
       return { ok: true, voz };
     }
     case "crear_curso_borrador":
-      return cursoDesdePensum(db, p, a.precio, a.resumen);
+      return cursoDesdePensum(db, p, a.precio, a.resumen, a.grupo);
     case "armar_clase": {
       const g = await leerGuion(db, p, a.clase);
       // Se puede rehacer un video listo o uno fallido; una orden que lleva más de 40 minutos sin respuesta se da por perdida.

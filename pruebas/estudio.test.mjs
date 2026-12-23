@@ -136,6 +136,14 @@ test("proyecto: pensum, guion, aprobación, curso en borrador y fábrica", async
   const otra = await usarEstudio(db, "crear_curso_borrador", {}, id);
   assert.equal(otra.cursoId, curso.cursoId, "es el mismo curso");
   assert.equal((await db.collection("cursos").doc(curso.cursoId).collection("privado").doc("videos").get()).data().videos["1-2"], "https://youtu.be/abc");
+  // El curso toma el nombre nuevo del proyecto y la categoría que se le pida.
+  assert.deepEqual(await usarEstudio(db, "renombrar_proyecto", { titulo: "  Soy Fungi plataforma " }, id), { ok: true, titulo: "Soy Fungi plataforma" });
+  await assert.rejects(usarEstudio(db, "renombrar_proyecto", { titulo: "  " }, id), /necesita un título/);
+  await usarEstudio(db, "crear_curso_borrador", { precio: 0, grupo: "Plataformas" }, id);
+  const gratis = (await db.collection("cursos").doc(curso.cursoId).get()).data();
+  assert.equal(gratis.titulo, "Soy Fungi plataforma");
+  assert.equal(gratis.grupo, "Plataformas");
+  assert.equal(gratis.precio, 0);
 
   const ordenes = [];
   const r = await usarEstudio(db, "armar_clase", { clase: "1-1" }, id, { armar: async (p, cl) => (ordenes.push([p, cl]), { ok: true, detalle: "ok" }) });
