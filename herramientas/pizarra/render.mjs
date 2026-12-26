@@ -106,6 +106,8 @@ await pagina.evaluate((d) => window.cargar(d), {
   recursos: pathToFileURL(resolve(recursos)).href,
   // «sello»: el logo de la marca, pequeño, en una esquina de todo el video (en lugar de la marca de Nodus).
   sello: leccion.sello ? pathToFileURL(resolve(dirname(resolve(archivo)), leccion.sello)).href : null,
+  // «agua»: el logo de Nodus como marca de agua tenue en la otra esquina (true = el logo de Nodus; o una ruta propia).
+  agua: leccion.agua ? pathToFileURL(leccion.agua === true ? resolve(AQUI, "../../public/brand/nodus-academy-ia.webp") : resolve(dirname(resolve(archivo)), leccion.agua)).href : null,
 });
 
 if (soloMuestras) {

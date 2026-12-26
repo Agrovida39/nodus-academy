@@ -36,6 +36,8 @@
   .pill { position: absolute; padding: 6px 16px; border-radius: 999px; font-weight: 800; font-size: 20px; color: #fff; }
   #sello { position: absolute; top: 18px; right: 22px; height: 46px; z-index: 20; display: none; }
   #sello.oscuro { filter: drop-shadow(0 0 3px rgba(255,255,255,.95)) drop-shadow(0 0 8px rgba(255,255,255,.6)); }
+  #agua { position: absolute; top: 16px; left: 20px; height: 28px; z-index: 20; display: none; opacity: .42; }
+  #agua.oscuro { opacity: .7; filter: drop-shadow(0 0 3px rgba(255,255,255,.9)); }
   #clip { position: absolute; inset: 0; width: 1280px; height: 720px; object-fit: cover; }
 </style>
 </head>
@@ -45,6 +47,7 @@
 <div id="escenario"></div>
 <div id="subtitulo" class="sub" style="display:none"></div>
 <img id="sello" alt="" />
+<img id="agua" alt="" />
 <script>
 // La lección se pinta como una función del tiempo: pintar(t) deja la pantalla exactamente como se ve en el segundo t.
 // Así cada cuadro del video sale igual siempre, sin depender de animaciones del navegador.
@@ -472,6 +475,12 @@ window.cargar = async (datos) => {
     s.src = datos.sello;
     await s.decode().catch(() => {});
   }
+  // La marca de agua: el logo de Nodus, tenue, en la esquina de arriba a la izquierda (con «agua» en la lección).
+  if (datos.agua) {
+    const a = document.getElementById("agua");
+    a.src = datos.agua;
+    await a.decode().catch(() => {});
+  }
   await document.fonts.ready;
   return true;
 };
@@ -502,6 +511,12 @@ window.pintar = async (t) => {
     sello.style.display = act && !act.esc.sinSello ? "block" : "none";
     // Sobre una foto o un clip (fondo oscuro), con un halo claro para que se lea.
     sello.classList.toggle("oscuro", !!act && (act.esc.tipo === "clip" || (act.esc.tipo === "foto" && !!act.esc.imagen)));
+  }
+  const agua = document.getElementById("agua");
+  if (L.agua) {
+    const act = capas.find((c) => t - c.esc.inicio >= 0 && t - c.esc.inicio < c.esc.dur);
+    agua.style.display = act && !act.esc.sinSello ? "block" : "none";
+    agua.classList.toggle("oscuro", !!act && (act.esc.tipo === "clip" || (act.esc.tipo === "foto" && !!act.esc.imagen)));
   }
   sub.style.display = texto ? "block" : "none";
   if (texto) sub.textContent = texto;
