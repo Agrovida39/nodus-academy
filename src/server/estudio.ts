@@ -30,6 +30,8 @@ export const ESCENAS: Record<string, string> = {
 export const ICONOS_NODUS = ["agentes", "avatares", "campanas", "candado", "certificado", "coaching", "coliving", "comerciales", "finanzas", "flipping", "huerta", "ia", "kit", "laboratorio", "orellanas", "wallet"];
 /** Tanda de íconos 3D de Soy Fungi (soyfungi.com), para los videos de sus cursos: mismos nombres que en Soy Fungi con «sf-» */
 export const ICONOS_SOY_FUNGI = ["sf-fungia", "sf-clientes", "sf-embudo", "sf-hongos", "sf-mi-finca", "sf-cultivos", "sf-cosecha", "sf-micelio", "sf-sustrato", "sf-fructificacion", "sf-inoculacion", "sf-incubacion", "sf-laboratorio", "sf-tienda-fungi", "sf-catalogo", "sf-pedidos", "sf-domicilios", "sf-pos", "sf-billetera", "sf-fungi-pay", "sf-academia", "sf-meta-campanas", "sf-meta-publicaciones", "sf-meta-reels", "sf-meta-medios", "sf-meta-resultados", "sf-contenido-ia", "sf-fotos-ia", "sf-videos", "sf-calendario", "sf-whatsapp", "sf-perfil", "sf-recetas", "sf-chef-fungi", "sf-trazabilidad", "sf-ventas", "sf-cuenta", "sf-config", "sf-panel", "sf-compras"];
+/** Íconos 3D de INNOVA (innovaloft.com), para los videos de sus tutoriales: mismos íconos de la plataforma con «in-» */
+export const ICONOS_INNOVA = ["in-claude", "in-llave", "in-integraciones", "in-innova", "in-tokens", "in-agentes"];
 /**
  * Íconos 3D de la pizarra (public/iconos/), en grupos. «agro» es el agro tradicional y las redes (Meta y campañas);
  * «fungi» es el mundo de los hongos (cepa, sustrato, inoculación, colonización, fructificación, cosecha); «soy-fungi»
@@ -40,6 +42,7 @@ export const ICONOS_GRUPOS: Record<string, string[]> = {
   agro: ["activar-campana", "alcance", "anuncio", "borrador-pausa", "boton-whatsapp", "clics", "conectar-cuentas", "contactos", "cuenta-profesional", "cuenta-publicitaria", "gasto-maximo", "pagina-finca", "pieza-video", "presupuesto", "publico", "resultados", "revision-meta", "tarjeta-pago", "textos-ia", "ubicacion-radio"],
   fungi: ["cepa", "champinones", "clima-sala", "colonizacion", "contaminacion", "cosecha-hongos", "esterilizacion", "fructificacion", "incubacion", "inoculacion", "laboratorio-hongos", "mezcla-sustrato", "micelio", "orellana-racimo", "pasteurizacion", "pesaje-cosecha", "primordios", "semilla-grano", "sustrato", "tubular"],
   "soy-fungi": ICONOS_SOY_FUNGI,
+  innova: ICONOS_INNOVA,
 };
 export const ICONOS = Object.values(ICONOS_GRUPOS).flat();
 
