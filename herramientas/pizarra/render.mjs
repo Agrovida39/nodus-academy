@@ -6,6 +6,7 @@
 // <carpeta de recursos>: donde están los clips que nombra la lección (los de stock no se suben al repositorio).
 // --muestras: además guarda una imagen de cada escena (a los tres cuartos), para revisar sin ver todo el video.
 // --solo-muestras: solo esas imágenes, sin armar el video (para ajustar el diseño rápido).
+// Con "formato": "vertical" en la lección sale un reel 1080×1920 (Instagram, TikTok, Shorts) en vez de 1920×1080.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -25,6 +26,8 @@ if (!salida) {
 const muestras = resto.includes("--muestras") || resto.includes("--solo-muestras");
 const soloMuestras = resto.includes("--solo-muestras");
 const leccion = JSON.parse(readFileSync(resolve(archivo), "utf8"));
+const VERTICAL = leccion.formato === "vertical";
+const [ANCHO, ALTO] = VERTICAL ? [720, 1280] : [1280, 720]; // en CSS; el video sale a 1,5× (1080×1920 o 1920×1080)
 const trabajo = join(dirname(resolve(salida)), ".pizarra-trabajo");
 rmSync(trabajo, { recursive: true, force: true });
 mkdirSync(trabajo, { recursive: true });
@@ -64,7 +67,7 @@ const escenas = leccion.escenas.map((e, n) => {
     esc.dur = dur = Math.min(Math.max(dur, 4.5), duracion(fuente));
     const dir = join(trabajo, `clip-${e.id}`);
     mkdirSync(dir);
-    ffmpeg(["-i", fuente, "-t", String(dur + 0.2), "-vf", `scale=1920:1080:flags=lanczos,fps=${FPS}`, "-q:v", "3", join(dir, "%04d.jpg")]);
+    ffmpeg(["-i", fuente, "-t", String(dur + 0.2), "-vf", `${VERTICAL ? "scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:1920" : "scale=1920:1080:flags=lanczos"},fps=${FPS}`, "-q:v", "3", join(dir, "%04d.jpg")]);
     esc.cuadros = readdirSync(dir).sort().map((f) => pathToFileURL(join(dir, f)).href);
   }
   // Una foto real: la pizarra la carga desde la carpeta de recursos.
@@ -87,13 +90,14 @@ if (!soloMuestras) ffmpeg([...entradas, "-filter_complex", `${filtros.join(";")}
 
 // 3. Pizarra cuadro por cuadro, directo al codificador.
 const navegador = await chromium.launch();
-const pagina = await navegador.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1.5 });
+const pagina = await navegador.newPage({ viewport: { width: ANCHO, height: ALTO }, deviceScaleFactor: 1.5 });
 const errores = [];
 pagina.on("pageerror", (e) => errores.push(String(e)));
 pagina.on("console", (m) => m.type() === "warning" && errores.push(m.text()));
 await pagina.goto(pathToFileURL(join(AQUI, "pizarra.html")).href);
 await pagina.evaluate((d) => window.cargar(d), {
   curso: leccion.curso,
+  formato: VERTICAL ? "vertical" : "horizontal",
   titulo: leccion.titulo,
   escenas,
   iconos: pathToFileURL(resolve(AQUI, "../../public/iconos")).href,

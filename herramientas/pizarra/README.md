@@ -32,4 +32,15 @@ y clips reales (propios o de stock con licencia) donde hace falta ver algo de ve
 
 Salida: MP4 1920×1080, 30 cuadros por segundo, voz normalizada (−16 LUFS), sin cuadros negros al inicio.
 
+## Reel vertical (Instagram, TikTok, Shorts)
+
+Con `"formato": "vertical"` en la lección, el mismo comando saca un reel 1080×1920 (ejemplo:
+`lecciones/reel-prompt-4-partes.json`, unos 45 s y 570 caracteres de voz):
+
+- Portada, flujo, lista, comparar, cierre y foto tienen diseño vertical (de arriba abajo). Los clips se recortan a lo
+  alto. Las demás escenas salen con su diseño horizontal, reducido al ancho.
+- Los subtítulos van grandes, por encima de la franja que tapan los botones de las redes (los 200 px de abajo), y
+  resaltan en amarillo la palabra que se está diciendo.
+- Un reel es corto: gancho (portada), la idea clave (lista o flujo), el ejemplo (comparar) y el cierre.
+
 Letras: Caveat y Montserrat (Google Fonts, licencia OFL), en `fuentes/`.

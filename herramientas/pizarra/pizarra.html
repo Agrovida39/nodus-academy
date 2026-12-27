@@ -35,6 +35,16 @@
   }
   .pill { position: absolute; padding: 6px 16px; border-radius: 999px; font-weight: 800; font-size: 20px; color: #fff; }
   #clip { position: absolute; inset: 0; width: 1280px; height: 720px; object-fit: cover; }
+  /* Reel vertical (1080×1920): la misma pizarra en 720×1280 CSS. Los subtítulos van grandes, encima de la franja
+     que tapan los botones de Instagram y TikTok, y marcan la palabra que se está diciendo. */
+  html.vertical, html.vertical body { width: 720px; height: 1280px; }
+  html.vertical #clip { width: 720px; height: 1280px; }
+  html.vertical .sub {
+    bottom: 215px; max-width: 640px; width: max-content; padding: 12px 24px 14px; border-radius: 18px;
+    font-size: 42px; font-weight: 800; line-height: 1.18; background: rgba(12,5,38,.86);
+  }
+  html.vertical .sub .on { color: #ffd23f; }
+  html.vertical .marca { top: 34px; right: 34px; height: 38px; }
 </style>
 </head>
 <body>
@@ -361,6 +371,169 @@ const ESCENAS = {
   },
 };
 
+// ───────────── Reel vertical (720×1280 CSS → 1080×1920) ─────────────
+// Las mismas escenas, acomodadas de arriba abajo. Lo que no tiene diseño vertical se pinta con el horizontal,
+// reducido al ancho y centrado. Zona útil: de 110 a 1040 (abajo van el subtítulo y los botones de las redes).
+function tituloV(raiz, texto, desde = 0) {
+  const t = el("div", { class: "mano", style: "position:absolute; left:50px; right:50px; top:118px; font-size:76px; line-height:1; text-align:center" }, raiz);
+  const s = ajustar(el("span", { class: "escribe", text: texto ?? "" }, t), 620);
+  const r = s.getBoundingClientRect(), ancho = r.width;
+  const svg = svgEl("svg", { width: ancho + 20, height: 24, style: `left:${r.left - 6}px; top:${r.bottom - 2}px` }, raiz);
+  const p = svgEl("path", { d: `M4 14 C ${ancho * 0.3} 6, ${ancho * 0.7} 20, ${ancho + 8} 10`, fill: "none", stroke: "var(--cian)", "stroke-width": 7, "stroke-linecap": "round" }, svg);
+  return [anim.escribir(s, desde, durEscritura(texto)), anim.trazo(p, desde + 0.5, 0.6)];
+}
+
+const ESCENAS_V = {
+  // El gancho: ícono, curso, la pregunta grande y la respuesta a mano. Completa desde el primer cuadro.
+  portada(raiz, esc) {
+    const col = el("div", { style: "position:absolute; left:50px; right:50px; top:150px; height:860px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:26px; text-align:center" }, raiz);
+    const ic = el("img", { src: L.icono(esc.icono), style: "width:250px; height:250px; border-radius:22%; box-shadow:0 30px 60px rgba(27,31,59,.18)" }, col);
+    ajustar(el("div", { text: (L.curso || "").toUpperCase(), style: "font-size:22px; font-weight:800; letter-spacing:.2em; color:var(--violeta); white-space:nowrap" }, col), 620);
+    ajustar(el("div", { text: esc.titulo, style: "font-size:70px; font-weight:900; line-height:1.04" }, col), 620, 300, 34);
+    const sub = el("div", { class: "mano", text: esc.subtitulo || "", style: "font-size:54px; line-height:1.05; color:var(--cian)" }, col);
+    ajustar(sub, 620, 120, 26);
+    const fx = [anim.flotar(ic)];
+    if (esc.subtitulo) {
+      const r = sub.getBoundingClientRect(), w = Math.min(r.width, 600);
+      const svg = svgEl("svg", { width: w + 20, height: 24, style: `left:${360 - w / 2 - 10}px; top:${r.bottom - 2}px` }, raiz);
+      const p = svgEl("path", { d: `M4 12 C ${w * 0.35} 4, ${w * 0.65} 20, ${w + 10} 9`, fill: "none", stroke: "var(--magenta)", "stroke-width": 7, "stroke-linecap": "round" }, svg);
+      fx.push(anim.trazo(p, 0.4, 0.9));
+    }
+    return fx;
+  },
+
+  // Pasos uno debajo del otro, con flechas hacia abajo.
+  flujo(raiz, esc) {
+    const fx = [...tituloV(raiz, esc.titulo)];
+    const pasos = (esc.pasos || []).slice(0, 4), n = pasos.length;
+    const gap = 74, h = Math.min(170, (720 - (n - 1) * gap) / Math.max(n, 1)), w = 520, x = 100;
+    const y0 = 250 + (720 - (n * h + (n - 1) * gap)) / 2;
+    pasos.forEach((paso, i) => {
+      const y = y0 + i * (h + gap), t0 = cuando(esc, paso.cuando);
+      const svg = svgEl("svg", { width: w + 10, height: h + 10, style: `left:${x - 5}px; top:${y - 5}px` }, raiz);
+      const r = svgEl("rect", { x: 5, y: 5, width: w, height: h, rx: 28, fill: "rgba(255,255,255,.75)", stroke: colorDe(i), "stroke-width": 6 }, svg);
+      fx.push(anim.trazo(r, t0, 0.6));
+      const caja = el("div", { class: "caja", style: `left:${x}px; top:${y}px; width:${w}px; height:${h}px; padding:14px; flex-direction:row; gap:18px` }, raiz);
+      if (paso.icono) el("img", { src: L.icono(paso.icono), style: "width:84px; height:84px; border-radius:22%" }, caja);
+      ajustar(el("div", { class: "mano", text: paso.texto, style: "font-size:56px; line-height:1.02" }, caja), w - (paso.icono ? 130 : 30), h - 24, 24);
+      fx.push(anim.aparecer(caja, t0 + 0.25));
+      if (i < n - 1) {
+        const a = svgEl("svg", { width: 60, height: gap, style: `left:330px; top:${y + h}px` }, raiz);
+        const p = svgEl("path", { d: `M30 8 C 24 ${gap * 0.4}, 36 ${gap * 0.6}, 30 ${gap - 10} M15 ${gap - 30} L30 ${gap - 8} L45 ${gap - 30}`, fill: "none", stroke: "var(--tinta)", "stroke-width": 6, "stroke-linecap": "round", "stroke-linejoin": "round" }, a);
+        fx.push(anim.trazo(p, cuando(esc, pasos[i + 1].cuando) - 0.45, 0.45));
+      }
+    });
+    if (esc.nota?.texto) {
+      const nota = el("div", { class: "mano", style: `position:absolute; left:40px; right:40px; top:${y0 + n * h + (n - 1) * gap + 34}px; text-align:center; font-size:52px; line-height:1.05; color:var(--rojo)` }, raiz);
+      const s = ajustar(el("span", { class: "escribe", text: esc.nota.texto, style: "white-space:normal" }, nota), 640, 120, 26);
+      fx.push(anim.escribir(s, cuando(esc, esc.nota.cuando) - 0.3, durEscritura(esc.nota.texto)));
+    }
+    return fx;
+  },
+
+  // Puntos numerados, cada uno con su detalle a mano debajo.
+  lista(raiz, esc) {
+    const fx = [...tituloV(raiz, esc.titulo)];
+    const items = (esc.lista || []).slice(0, 4), paso = Math.min(170, 680 / Math.max(items.length, 1));
+    items.forEach((it, i) => {
+      const t0 = cuando(esc, it.cuando), y = 255 + i * paso;
+      const fila = el("div", { style: `position:absolute; left:56px; top:${y}px; width:610px; display:flex; align-items:flex-start; gap:24px` }, raiz);
+      el("div", { text: String(i + 1), style: `flex:none; width:84px; height:84px; border-radius:50%; background:${colorDe(i)}; color:#fff; font-size:44px; font-weight:900; display:flex; align-items:center; justify-content:center; box-shadow:0 10px 22px rgba(27,31,59,.16)` }, fila);
+      const col = el("div", { style: "display:flex; flex-direction:column; gap:2px; min-width:0" }, fila);
+      ajustar(el("div", { text: it.texto, style: `font-size:56px; font-weight:900; line-height:1.05; color:${colorDe(i)}; white-space:nowrap` }, col), 500);
+      const d = ajustar(el("span", { class: "mano escribe", text: it.detalle || "", style: "font-size:46px; line-height:1.05" }, col), 500);
+      fx.push(anim.aparecer(fila, t0 - 0.1));
+      fx.push(anim.escribir(d, t0 + 0.35, durEscritura(it.detalle)));
+    });
+    return fx;
+  },
+
+  // «Antes» arriba (tachado), «después» abajo con cada parte pintada de su color.
+  comparar(raiz, esc) {
+    const fx = [...tituloV(raiz, esc.titulo)];
+    const antes = esc.antes || { texto: "" }, despues = esc.despues || [];
+    const arriba = el("div", { style: "position:absolute; left:50px; top:250px; width:620px; height:200px; border-radius:28px; background:#fff; border:5px solid #e6ded0; padding:24px 28px; overflow:hidden" }, raiz);
+    el("div", { text: "ANTES", style: "font-size:24px; font-weight:900; letter-spacing:.2em; color:var(--rojo)" }, arriba);
+    const a = el("div", { class: "mano escribe", text: antes.texto, style: "font-size:58px; margin-top:14px; white-space:normal; line-height:1.02" }, arriba);
+    ajustar(a, 540, 110, 26);
+    const t0 = cuando(esc, antes.cuando);
+    fx.push(anim.aparecer(arriba, t0 - 0.3), anim.escribir(a, t0, 0.8));
+    const x = svgEl("svg", { width: 100, height: 100, style: "left:575px; top:380px" }, raiz);
+    const px = svgEl("path", { d: "M12 12 L88 88 M88 12 L12 88", fill: "none", stroke: "var(--rojo)", "stroke-width": 11, "stroke-linecap": "round" }, x);
+    fx.push(anim.trazo(px, t0 + 0.9, 0.5));
+    const abajo = el("div", { style: "position:absolute; left:50px; top:490px; width:620px; height:380px; border-radius:28px; background:#fff; border:5px solid var(--cian); padding:24px 28px; box-shadow:0 20px 44px rgba(10,168,199,.16); overflow:hidden" }, raiz);
+    el("div", { text: "DESPUÉS", style: "font-size:24px; font-weight:900; letter-spacing:.2em; color:var(--cian)" }, abajo);
+    const cuerpo = el("div", { style: "margin-top:12px; font-size:36px; font-weight:650; line-height:1.5" }, abajo);
+    if (despues[0]) fx.push(anim.aparecer(abajo, cuando(esc, despues[0].cuando) - 0.4));
+    const colores = despues.map((seg, i) => COLOR[seg.parte] || colorDe(i));
+    despues.forEach((seg, i) => {
+      const s = el("span", { text: seg.texto + " ", style: `padding:0 4px; border-radius:7px; background-size:0% 100%; background-repeat:no-repeat; background-image:linear-gradient(${colores[i]}, ${colores[i]})` }, cuerpo);
+      const ts = cuando(esc, seg.cuando);
+      fx.push((t) => {
+        s.style.opacity = t >= ts - 0.15 ? 1 : 0.12;
+        const p = suave((t - ts) / 0.5);
+        s.style.backgroundSize = `${p * 100}% 100%`;
+        s.style.color = p > 0.5 ? "#fff" : "var(--tinta)";
+      });
+    });
+    ajustar(cuerpo, 560, 300, 18);
+    const fila = el("div", { style: "position:absolute; left:50px; right:50px; top:890px; display:flex; justify-content:center; gap:12px" }, raiz);
+    despues.forEach((seg, i) => {
+      if (!seg.parte) return;
+      const e = el("div", { class: "pill", text: seg.parte, style: `position:static; font-size:24px; background:${colores[i]}` }, fila);
+      fx.push(anim.aparecer(e, cuando(esc, seg.cuando) + 0.2));
+    });
+    return fx;
+  },
+
+  // El cierre del reel: a dónde ir, con el ícono y las palabras clave.
+  cierre(raiz, esc) {
+    const fx = [];
+    const col = el("div", { style: "position:absolute; left:50px; right:50px; top:140px; height:880px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:28px; text-align:center" }, raiz);
+    const t = el("div", { class: "mano", style: "font-size:118px; line-height:1" }, col);
+    const s = ajustar(el("span", { class: "escribe", text: esc.titulo || "Tu turno" }, t), 620);
+    const ic = el("img", { src: L.icono(esc.icono), style: "width:210px; height:210px; border-radius:22%; box-shadow:0 30px 60px rgba(27,31,59,.18)" }, col);
+    const tx = ajustar(el("div", { text: esc.texto || "", style: "font-size:42px; font-weight:800; line-height:1.25" }, col), 620, 220, 22);
+    fx.push(anim.escribir(s, 0.1, 0.8), anim.aparecer(ic, 0.3), anim.flotar(ic), anim.aparecer(tx, 0.7));
+    const lista = esc.lista || [];
+    if (lista.length) {
+      const fila = el("div", { style: "display:flex; flex-wrap:wrap; justify-content:center; gap:14px; max-width:620px" }, col);
+      lista.slice(0, 5).forEach((p, i) => {
+        const e = el("div", { class: "pill", text: p, style: `position:static; font-size:28px; padding:10px 22px; background:${colorDe(i)}; white-space:nowrap` }, fila);
+        fx.push(anim.aparecer(e, 1.4 + i * 0.25));
+      });
+    }
+    if (esc.siguiente) {
+      const sig = ajustar(el("div", { text: `→ ${esc.siguiente}`, style: "font-size:32px; font-weight:800; color:var(--violeta); white-space:nowrap" }, col), 620);
+      const ts = esc.voz.texto.toLowerCase().includes("siguiente") ? cuando(esc, "siguiente") : 2;
+      fx.push(anim.aparecer(sig, ts, 0.4));
+    }
+    return fx;
+  },
+
+  // Una foto a pantalla completa (recortada a lo alto), con su pie arriba y sus notas.
+  foto(raiz, esc) {
+    if (!esc.imagen) return ESCENAS_V.lista(raiz, { ...esc, titulo: esc.pie, lista: [] });
+    const rotulo = esc.rotulo ?? (esc.etapa === "calle" || esc.etapa == null ? "Tip de calle" : "");
+    const credito = esc.credito || (esc.origen === "ia" ? "Ilustración hecha con IA" : "");
+    const img = el("img", { src: esc.imagen, style: "position:absolute; inset:0; width:720px; height:1280px; object-fit:cover; transform-origin:50% 45%" }, raiz);
+    el("div", { style: "position:absolute; left:0; right:0; top:0; height:330px; background:linear-gradient(rgba(0,0,0,.55), transparent)" }, raiz);
+    const p = el("div", { class: "pill", text: rotulo, style: `left:40px; top:110px; background:${esc.origen === "ia" ? "var(--violeta)" : "var(--cian)"}; font-size:24px` }, raiz);
+    if (!rotulo) p.style.display = "none";
+    const pie = ajustar(el("div", { class: "mano", text: esc.pie || "", style: `position:absolute; left:40px; right:40px; top:${rotulo ? 160 : 110}px; font-size:56px; line-height:1.04; color:#fff; text-shadow:0 2px 12px rgba(0,0,0,.6)` }, raiz), 640, 180, 26);
+    const fx = [];
+    (Array.isArray(esc.puntos) ? esc.puntos.slice(0, 3) : []).forEach((pt, i, arr) => {
+      const fila = el("div", { style: `position:absolute; left:40px; right:40px; top:${1000 - (arr.length - i) * 96}px; display:flex; align-items:center; gap:14px; padding:12px 22px 12px 12px; border-radius:22px; background:rgba(255,255,255,.95); box-shadow:0 10px 26px rgba(0,0,0,.25)` }, raiz);
+      el("div", { text: String(i + 1), style: "flex:none; width:50px; height:50px; border-radius:50%; background:var(--magenta); color:#fff; font-weight:900; font-size:26px; display:flex; align-items:center; justify-content:center" }, fila);
+      ajustar(el("div", { text: pt.texto || "", style: "font-size:32px; font-weight:800; line-height:1.12; color:#1d1b2e" }, fila), 540, 72, 18);
+      fx.push(anim.aparecer(fila, Math.max(0.4, cuando(esc, pt.cuando) - 0.1), 0.35, 14));
+    });
+    if (credito) el("div", { text: credito, style: "position:absolute; left:40px; top:60px; padding:3px 10px; border-radius:8px; background:rgba(0,0,0,.45); font-size:15px; color:rgba(255,255,255,.9)" }, raiz);
+    const zoom = (t) => { img.style.transform = `scale(${1 + 0.08 * lim(t / Math.max(esc.dur, 1))})`; };
+    return [zoom, anim.aparecer(p, 0.15), anim.aparecer(pie, 0.35, 0.4, 10), ...fx];
+  },
+};
+
 // Subtítulos: frases cortas armadas con el tiempo de cada palabra.
 // Frase por frase; una frase larga se parte en trozos parejos (de preferencia después de una coma).
 function frases(esc) {
@@ -373,7 +546,7 @@ function frases(esc) {
   if (actual.length) oraciones.push(actual);
   const out = [];
   for (const o of oraciones) {
-    const largo = o.map((w) => w.p).join(" ").length, partes = Math.ceil(largo / 50);
+    const largo = o.map((w) => w.p).join(" ").length, partes = Math.ceil(largo / (L.formato === "vertical" ? 24 : 50));
     let trozo = [];
     for (const [k, w] of o.entries()) {
       trozo.push(w);
@@ -383,12 +556,14 @@ function frases(esc) {
     }
     if (trozo.length) out.push(trozo);
   }
-  return out.map((ws) => ({ texto: ws.map((w) => w.p).join(" "), i: v.t0 + ws[0].i, f: v.t0 + ws.at(-1).f }));
+  return out.map((ws) => ({ texto: ws.map((w) => w.p).join(" "), i: v.t0 + ws[0].i, f: v.t0 + ws.at(-1).f, ws: ws.map((w) => ({ p: w.p, i: v.t0 + w.i })) }));
 }
 
 window.cargar = async (datos) => {
   await Promise.all([document.fonts.load('700 64px "Caveat"'), document.fonts.load('900 64px "Montserrat"'), document.fonts.load('600 27px "Montserrat"')]);
   L = datos;
+  const V = datos.formato === "vertical";
+  if (V) document.documentElement.classList.add("vertical");
   const hay = new Set(datos.disponibles || []);
   L.icono = (n) => `${datos.iconos}/${hay.size && !hay.has(n) ? "ia" : n || "ia"}.webp`;
   for (const esc of L.escenas) {
@@ -397,7 +572,16 @@ window.cargar = async (datos) => {
     if (esc.tipo === "portada") el("img", { class: "marca", src: datos.marca, style: "height:44px; top:30px; right:36px" }, raiz);
     const pintor = ESCENAS[esc.tipo] || ESCENAS.clip;
     if (!ESCENAS[esc.tipo]) console.warn("tipo de escena desconocido:", esc.tipo);
-    capas.push({ esc, raiz, fx: pintor(raiz, esc), frases: frases(esc) });
+    let fx;
+    if (!V || esc.tipo === "clip") fx = pintor(raiz, esc);
+    else if (ESCENAS_V[esc.tipo]) fx = ESCENAS_V[esc.tipo](raiz, esc);
+    else {
+      // Sin diseño vertical: la escena horizontal, reducida al ancho y centrada (se mide antes de reducirla).
+      const caja = el("div", { style: "position:absolute; left:0; top:0; width:1280px; height:720px; transform-origin:0 0" }, raiz);
+      fx = pintor(caja, esc);
+      caja.style.transform = `translateY(${(1280 - 720 * 0.5625) / 2 - 60}px) scale(0.5625)`;
+    }
+    capas.push({ esc, raiz, fx, frases: frases(esc) });
   }
   await document.fonts.ready;
   return true;
@@ -416,7 +600,7 @@ window.pintar = async (t) => {
     if (!activa) continue;
     c.fx.forEach((f) => f(lt));
     const fr = c.frases.find((x, i) => lt >= x.i - 0.05 && lt < (c.frases[i + 1]?.i ?? x.f + 0.6) - 0.05);
-    if (fr) texto = fr.texto;
+    if (fr) texto = L.formato === "vertical" ? { fr, lt } : fr.texto;
     if (c.esc.tipo === "clip" && c.esc.cuadros?.length) {
       cuadroClip = Math.min(c.esc.cuadros.length - 1, Math.floor(lt * 30));
       escClip = c.esc;
@@ -424,7 +608,16 @@ window.pintar = async (t) => {
     }
   }
   sub.style.display = texto ? "block" : "none";
-  if (texto) sub.textContent = texto;
+  if (texto && typeof texto === "object") {
+    // Reel: la palabra que se está diciendo va resaltada.
+    const { fr, lt } = texto;
+    sub.textContent = "";
+    fr.ws.forEach((w, k) => {
+      const on = lt >= w.i - 0.03 && lt < (fr.ws[k + 1]?.i ?? fr.f + 0.4) - 0.03;
+      el("span", { text: w.p, class: on ? "on" : "" }, sub);
+      if (k < fr.ws.length - 1) sub.appendChild(document.createTextNode(" "));
+    });
+  } else if (texto) sub.textContent = texto;
   if (cuadroClip === null) clip.style.display = "none";
   else {
     clip.style.display = "block";
