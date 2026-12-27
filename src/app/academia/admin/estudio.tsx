@@ -6,11 +6,12 @@
 import Image from "next/image";
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, apiFlujo, ErrorApi } from "@/lib/nodus";
+import { EnInnova } from "./innova";
 
 type Llamada = { id: string; function: { name: string; arguments: string }; confirmar?: boolean };
 type Mensaje = { id: string; rol: "user" | "assistant" | "tool"; texto: string; llamadas?: Llamada[]; llamadaId?: string; herramienta?: string; ok?: boolean; adjuntos?: string[] };
 type ProyectoLista = { id: string; titulo: string; modulos: number; clases: number; cursoId: string | null };
-type Clase = { id: string; modulo: string; titulo: string; estado: string; escenas: number; avisos: string[]; video: string | null; detalle?: string; filtro: { nota: number; pasa: boolean; vigente: boolean } | null; practica: { preguntas: number; vigentes: boolean; acierto: number | null; respuestas: number; rehacer: boolean } | null };
+type Clase = { enInnova?: string | null; id: string; modulo: string; titulo: string; estado: string; escenas: number; avisos: string[]; video: string | null; detalle?: string; filtro: { nota: number; pasa: boolean; vigente: boolean } | null; practica: { preguntas: number; vigentes: boolean; acierto: number | null; respuestas: number; rehacer: boolean } | null };
 type Proyecto = { id: string; titulo: string; contexto: string; voz: { proveedor: string; id: string; nombre: string }; cursoId: string | null; pensum: { modulos: { titulo: string; clases: { id: string }[] }[] } | null; clases: Clase[] };
 type Vista = { proyectos: ProyectoLista[]; proyecto: Proyecto; mensajes: Mensaje[]; conIa: boolean };
 type Evento = { t: "text"; v: string } | { t: "tool"; name: string } | { t: "done"; mensaje: { texto: string; llamadas: Llamada[] } } | { t: "error"; message: string };
@@ -38,6 +39,8 @@ const ACCION: Record<string, string> = {
   elegir_voz: "Cambió la voz",
   crear_curso_borrador: "Actualizó el curso en borrador",
   armar_clase: "Mandó una clase a la fábrica",
+  publicar_en_innova: "Publicó una clase en INNOVA",
+  quitar_de_innova: "Quitó una clase de INNOVA",
   cursos: "Revisó los cursos",
   curso: "Revisó un curso",
   conexiones: "Revisó las conexiones",
@@ -141,6 +144,12 @@ export function NodusIA() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- los datos llegan del servidor
     cargar(proyecto);
   }, [cargar, proyecto]);
+  /** Publica o quita una clase de la Academia de INNOVA y refresca el panel (sin tocar la conversación). */
+  async function enInnova(cuerpo: Record<string, unknown>) {
+    const r = await api<{ aviso?: string }>("admin/innova", { cuerpo: { proyecto, ...cuerpo } });
+    setVista(await api<Vista>(`admin/ia?proyecto=${encodeURIComponent(proyecto)}`));
+    return r;
+  }
   // Mientras una clase está en la fábrica, el panel se pone al día solo cada 30 s.
   const enFabrica = Boolean(vista?.proyecto?.clases.some((c) => c.estado === "en_fabrica"));
   useEffect(() => {
@@ -521,6 +530,7 @@ export function NodusIA() {
                         )}
                         {c.estado === "error" && c.detalle && <p className="text-xs text-rose-200/80">✖ {c.detalle}</p>}
                         {c.estado === "en_fabrica" && <p className="text-xs text-violet-200/70">Armándose: tarda entre 5 y 15 minutos.</p>}
+                        {c.enInnova !== undefined && <EnInnova clase={c} publicada={c.enInnova} enviar={enInnova} />}
                       </div>
                     ))}
                 </div>

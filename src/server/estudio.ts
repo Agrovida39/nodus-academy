@@ -331,6 +331,8 @@ export async function verProyecto(db: Firestore, id: string) {
   const pensum = (x.pensum ?? null) as Pensum | null;
   const { resumenAprendizaje } = await import("./practica.ts");
   const medicion = await resumenAprendizaje(db, (x.cursoId as string) ?? null);
+  const { esProyectoInnova, publicadasDe } = await import("./innova.ts");
+  const innova = esProyectoInnova(texto(x.titulo)) ? await publicadasDe(db, id) : null;
   return {
     id,
     titulo: texto(x.titulo),
@@ -341,7 +343,7 @@ export async function verProyecto(db: Firestore, id: string) {
     clases: (pensum?.modulos ?? []).flatMap((m) =>
       m.clases.map((c) => {
         const d = porId.get(c.id);
-        return { id: c.id, modulo: m.titulo, titulo: c.titulo, estado: (d?.estado as string) ?? "sin guion", escenas: Array.isArray(d?.escenas) ? d.escenas.length : 0, avisos: (d?.avisos as string[]) ?? [], video: (d?.video as string) ?? null, filtro: filtroDe(d), practica: practicaDe(d, medicion.get(c.id)), ...(d?.detalle ? { detalle: String(d.detalle) } : {}) };
+        return { id: c.id, modulo: m.titulo, titulo: c.titulo, estado: (d?.estado as string) ?? "sin guion", escenas: Array.isArray(d?.escenas) ? d.escenas.length : 0, avisos: (d?.avisos as string[]) ?? [], video: (d?.video as string) ?? null, filtro: filtroDe(d), practica: practicaDe(d, medicion.get(c.id)), ...(innova ? { enInnova: innova[c.id] ?? null } : {}), ...(d?.detalle ? { detalle: String(d.detalle) } : {}) };
       }),
     ),
   };
@@ -565,11 +567,24 @@ export const HERRAMIENTAS_ESTUDIO: HerramientaEstudio[] = [
   { name: "elegir_voz", description: "La voz del narrador de todo el curso. La primera opción es LucidVoice (id = apiVoiceId, lucidbot-…); ElevenLabs (id = voice_id) es el respaldo. Con «para_todos» queda como la voz de todos los proyectos que no tengan una propia.", parameters: obj({ ...PROYECTO, proveedor: { type: "string", enum: [...PROVEEDORES_VOZ] }, id: { type: "string" }, nombre: { type: "string" }, para_todos: { type: "boolean" } }, ["proveedor", "id", "nombre"]) },
   { name: "crear_curso_borrador", description: "Crea o actualiza en la academia el curso de este proyecto, en borrador, con el temario del pensum. Nunca lo publica.", parameters: obj({ ...PROYECTO, precio: { type: "integer", description: "Precio en pesos colombianos (se redondea a miles; 0 = gratis)." }, resumen: { type: "string" }, grupo: { type: "string", description: "Categoría del curso en la academia (por defecto «Inteligencia artificial»; «Plataformas» para los cursos de cómo usar Soy Fungi, INNOVA o Agrovida)." } }) },
   { name: "armar_clase", description: "Manda a la fábrica de video una clase con el guion aprobado: voz, pizarra, clips y subida a Bunny. Gasta créditos: la persona lo confirma en pantalla.", parameters: obj({ ...PROYECTO, clase: { type: "string" } }, ["clase"]), confirmar: true },
+  {
+    name: "publicar_en_innova",
+    description: "Publica una clase de un proyecto de INNOVA en la Academia de innovaloft.com (pestaña Tutoriales), donde la ven todos los usuarios. Sin «video» usa el que armó la fábrica. Repetirla actualiza la clase.",
+    parameters: obj({ ...PROYECTO, clase: { type: "string" }, modulo: { type: "string", enum: ["bienvenida", "comprador", "constructor", "proveedor", "agente", "trabaja", "arquitecto", "campanas", "ventas", "pagina", "whatsapp", "cartera"], description: "Módulo de INNOVA donde sale. Obligatorio la primera vez." }, video: { type: "string", description: "Video de Bunny: bunny:<guid> o su enlace. Solo si la fábrica no lo armó." }, vertical: { type: "boolean", description: "true si el video es 9:16." }, titulo: { type: "string" }, objetivo: { type: "string", description: "Qué aprende la persona, en una frase." } }, ["clase"]),
+    confirmar: true,
+  },
+  { name: "quitar_de_innova", description: "Quita de la Academia de INNOVA una clase publicada desde Nodus. No borra el video.", parameters: obj({ ...PROYECTO, clase: { type: "string" } }, ["clase"]), confirmar: true },
 ];
 
 /** Lo que verá la persona antes de confirmar (qué se hará y cuánto cuesta). */
 export async function presupuesto(db: Firestore, nombre: string, a: Record<string, unknown>, proyecto: string): Promise<{ resumen: string; costo: string }> {
   const p = texto(a.proyecto, 60) || proyecto;
+  if (nombre === "quitar_de_innova") return { resumen: `Quitar la clase ${texto(a.clase, 40)} de la Academia de INNOVA.`, costo: "Gratis" };
+  if (nombre === "publicar_en_innova") {
+    const { prepararInnova, MODULOS_INNOVA } = await import("./innova.ts");
+    const { datos, aviso } = await prepararInnova(db, p, a);
+    return { resumen: `Publicar «${datos.titulo}» en la Academia de INNOVA (módulo ${MODULOS_INNOVA[datos.modulo]}, video ${datos.vertical ? "vertical" : "horizontal"}). La verán todos los usuarios.${aviso ? ` ${aviso}` : ""}`, costo: "Gratis" };
+  }
   const g = await leerGuion(db, p, a.clase);
   const caracteres = (g.escenas as Escena[]).reduce((n, e) => n + String(e.voz).length, 0);
   if (nombre === "aprobar_guion") {
@@ -660,6 +675,10 @@ export async function usarEstudio(db: Firestore, nombre: string, a: Record<strin
     }
     case "crear_curso_borrador":
       return cursoDesdePensum(db, p, a.precio, a.resumen, a.grupo);
+    case "publicar_en_innova":
+      return (await import("./innova.ts")).publicarEnInnova(db, p, a);
+    case "quitar_de_innova":
+      return (await import("./innova.ts")).quitarDeInnova(db, p, a.clase);
     case "armar_clase": {
       const g = await leerGuion(db, p, a.clase);
       // Se puede rehacer un video listo o uno fallido; una orden que lleva más de 40 minutos sin respuesta se da por perdida.

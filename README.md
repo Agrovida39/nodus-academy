@@ -157,6 +157,10 @@ o si mide menos de 24 caracteres, esa entrada queda cerrada.
 
 ### Nodus IA y la fábrica de cursos
 
+**Tutoriales de INNOVA.** En un proyecto de INNOVA, cada clase tiene el botón «Publicar en INNOVA» (o la herramienta
+`publicar_en_innova` en el chat y en el conector). La clase queda en `tutoriales_innova` y sale en
+`/api/innova/tutoriales`, que es público y que innovaloft.com lee cada minuto. No se cambia el código de INNOVA.
+
 En el súper admin, la pestaña **Nodus IA** es el chat para crear cursos completos (OpenAI, la misma llave de INNOVA).
 Cada curso es un proyecto (`proyectos_ia`) con su memoria, su pensum, el guion de cada clase en el molde fijo
 (portada, objetivo, pizarra, ejemplo real, resumen y «Tu turno») y la conversación guardada. Aprobar un guion y mandar
