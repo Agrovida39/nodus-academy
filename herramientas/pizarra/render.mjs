@@ -8,7 +8,8 @@
 // --muestras: además guarda una imagen de cada escena (a los tres cuartos), para revisar sin ver todo el video.
 // --solo-muestras: solo esas imágenes, sin armar el video (para ajustar el diseño rápido).
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -127,23 +128,40 @@ if (soloMuestras) {
   process.exit(0);
 }
 
+// La pizarra se arma por tramos de 20 s que quedan guardados aparte: si el proceso se corta, al volver a correr el
+// mismo comando retoma desde el primer tramo que falte (los tramos se atan a la lección y a la voz con una huella).
 const video = join(trabajo, "pizarra.mp4");
-const cod = spawn("ffmpeg", ["-y", "-v", "error", "-f", "image2pipe", "-framerate", String(FPS), "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", video], { stdio: ["pipe", "inherit", "inherit"] });
 const cuadros = Math.ceil(total * FPS);
 const mitades = new Set(escenas.map((e) => Math.floor((e.inicio + e.dur * muestraEn) * FPS)));
-for (let f = 0; f < cuadros; f++) {
-  await pagina.evaluate((t) => window.pintar(t), f / FPS);
-  const img = await pagina.screenshot({ type: "jpeg", quality: 92 });
-  if (!cod.stdin.write(img)) await new Promise((r) => cod.stdin.once("drain", r));
-  if (muestras && (f === 0 || mitades.has(f))) await pagina.screenshot({ path: join(dirname(resolve(salida)), `muestra-${String(f).padStart(4, "0")}.png`) });
-  if (f % (FPS * 10) === 0) process.stdout.write(`  ${Math.round((f / cuadros) * 100)} %\n`);
+const huella = createHash("sha1").update(readFileSync(resolve(archivo))).update(String(total)).update(String(ANCHO)).digest("hex").slice(0, 12);
+const partes = join(dirname(resolve(salida)), `.pizarra-partes-${huella}`);
+mkdirSync(partes, { recursive: true });
+const TRAMO = FPS * 20;
+const lista = [];
+for (let a = 0; a < cuadros; a += TRAMO) {
+  const parte = join(partes, `parte-${String(a / TRAMO).padStart(3, "0")}.mp4`);
+  lista.push(parte);
+  if (existsSync(parte)) continue;
+  const tmp = `${parte}.tmp.mp4`;
+  const cod = spawn("ffmpeg", ["-y", "-v", "error", "-f", "image2pipe", "-framerate", String(FPS), "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", tmp], { stdio: ["pipe", "inherit", "inherit"] });
+  for (let f = a; f < Math.min(cuadros, a + TRAMO); f++) {
+    await pagina.evaluate((t) => window.pintar(t), f / FPS);
+    const img = await pagina.screenshot({ type: "jpeg", quality: 92 });
+    if (!cod.stdin.write(img)) await new Promise((r) => cod.stdin.once("drain", r));
+    if (muestras && (f === 0 || mitades.has(f))) await pagina.screenshot({ path: join(dirname(resolve(salida)), `muestra-${String(f).padStart(4, "0")}.png`) });
+    if (f % (FPS * 10) === 0) process.stdout.write(`  ${Math.round((f / cuadros) * 100)} %\n`);
+  }
+  cod.stdin.end();
+  await new Promise((r, x) => cod.on("close", (c) => (c === 0 ? r() : x(new Error(`ffmpeg salió con ${c}`)))));
+  renameSync(tmp, parte);
 }
-cod.stdin.end();
-await new Promise((r, x) => cod.on("close", (c) => (c === 0 ? r() : x(new Error(`ffmpeg salió con ${c}`)))));
+writeFileSync(join(trabajo, "partes.txt"), lista.map((p) => `file '${p}'`).join("\n"));
+ffmpeg(["-f", "concat", "-safe", "0", "-i", join(trabajo, "partes.txt"), "-c", "copy", video]);
 await navegador.close();
 if (errores.length) console.warn("Avisos de la pizarra:", errores);
 
 // 4. Unir imagen y voz.
 ffmpeg(["-i", video, "-i", audio, "-c:v", "copy", "-c:a", "copy", "-shortest", "-movflags", "+faststart", resolve(salida)]);
 rmSync(trabajo, { recursive: true, force: true });
+rmSync(partes, { recursive: true, force: true });
 console.log(`Listo: ${resolve(salida)} (${duracion(resolve(salida)).toFixed(1)} s)`);
